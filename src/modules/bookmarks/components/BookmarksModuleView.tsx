@@ -620,6 +620,7 @@ export const BookmarksModuleView: React.FC<
         open={backupModalOpen}
         onClose={() => setBackupModalOpen(false)}
         data={data}
+        eventBus={context.eventBus}
         onImportBackup={importBackupData}
         onImportBrowserWorkspace={importWorkspace}
         onResetDefaults={resetToDefaults}

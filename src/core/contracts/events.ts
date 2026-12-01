@@ -1,8 +1,24 @@
+export interface UpdateCheckStatusPayload {
+  status: 'idle' | 'checking' | 'available' | 'up-to-date' | 'error';
+  currentVersion: string;
+  latestVersion?: string;
+  releaseUrl?: string;
+  downloadUrl?: string;
+  assetName?: string;
+  publishedAt?: string;
+  releaseNotes?: string;
+  lastCheckedAt?: string;
+  errorMessage?: string;
+}
+
 export interface AppEventMap {
   'search:query-changed': { query: string };
   'search:focus-requested': undefined;
   'workspace:changed': { workspaceId: string };
   'backup:export-requested': undefined;
+  'updater:check-requested': undefined;
+  'updater:sync-requested': undefined;
+  'updater:status-changed': UpdateCheckStatusPayload;
   'module:error': { moduleId: string; message: string };
 }
 

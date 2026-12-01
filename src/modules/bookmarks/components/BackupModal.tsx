@@ -1,10 +1,16 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BookmarkPlus,
   Download,
+  ExternalLink,
+  RefreshCw,
   RotateCcw,
   Upload,
 } from 'lucide-react';
+import type {
+  EventBus,
+  UpdateCheckStatusPayload,
+} from '../../../core/contracts/events';
 import { Button } from '../../../shared/ui/Button';
 import { Modal } from '../../../shared/ui/Modal';
 import { toast } from '../../../shared/ui/Toast';
@@ -19,6 +25,7 @@ interface BackupModalProps {
   open: boolean;
   onClose: () => void;
   data: BookmarksStoreData;
+  eventBus: EventBus;
   onImportBackup: (incoming: BookmarksStoreData, mode: 'replace' | 'merge') => void;
   onImportBrowserWorkspace: (workspace: Workspace) => void;
   onResetDefaults: () => Promise<void>;
@@ -28,6 +35,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   open,
   onClose,
   data,
+  eventBus,
   onImportBackup,
   onImportBrowserWorkspace,
   onResetDefaults,
@@ -36,6 +44,19 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   const [importMode, setImportMode] = useState<'replace' | 'merge'>('merge');
   const [importingBrowser, setImportingBrowser] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckStatusPayload | null>(
+    null
+  );
+
+  useEffect(() => {
+    const unsub = eventBus.on('updater:status-changed', (payload) => {
+      setUpdateInfo(payload);
+    });
+    if (open) {
+      eventBus.emit('updater:sync-requested', undefined);
+    }
+    return unsub;
+  }, [eventBus, open]);
 
   const handleExport = () => {
     try {
@@ -198,6 +219,78 @@ export const BackupModal: React.FC<BackupModalProps> = ({
               <BookmarkPlus className="h-3.5 w-3.5" />
               {importingBrowser ? 'در حال خواندن...' : 'ایمپورت از مرورگر'}
             </Button>
+          </div>
+        </div>
+
+        {/* App Version & Update Check */}
+        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/35 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-semibold text-zinc-100">
+                  نسخه StartHub و بررسی آپدیت
+                </h3>
+                {updateInfo?.currentVersion && (
+                  <span
+                    dir="ltr"
+                    className="rounded-md bg-zinc-800 px-1.5 py-0.5 text-[11px] font-mono text-zinc-300"
+                  >
+                    v{updateInfo.currentVersion}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-zinc-400">
+                {updateInfo?.status === 'checking'
+                  ? 'در حال بررسی آخرین نسخه در گیتهاب...'
+                  : updateInfo?.status === 'available' && updateInfo.latestVersion
+                    ? `نسخه جدید v${updateInfo.latestVersion} روی گیتهاب منتشر شده است.`
+                    : updateInfo?.status === 'error'
+                      ? updateInfo.errorMessage ?? 'خطا در بررسی آپدیت.'
+                      : updateInfo?.status === 'up-to-date'
+                        ? 'شما از آخرین نسخه منتشرشده استفاده می‌کنید.'
+                        : 'بررسی خودکار انتشارهای جدید از مخزن گیتهاب.'}
+              </p>
+              {updateInfo?.lastCheckedAt && (
+                <p className="mt-1 text-[11px] text-zinc-500">
+                  آخرین بررسی:{' '}
+                  {new Date(updateInfo.lastCheckedAt).toLocaleString('fa-IR')}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={updateInfo?.status === 'checking'}
+                onClick={() =>
+                  eventBus.emit('updater:check-requested', undefined)
+                }
+              >
+                <RefreshCw
+                  className={
+                    updateInfo?.status === 'checking'
+                      ? 'h-3.5 w-3.5 animate-spin'
+                      : 'h-3.5 w-3.5'
+                  }
+                />
+                {updateInfo?.status === 'checking'
+                  ? 'در حال بررسی...'
+                  : 'بررسی آپدیت'}
+              </Button>
+
+              {updateInfo?.status === 'available' && updateInfo.downloadUrl && (
+                <a
+                  href={updateInfo.downloadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-500/40 bg-blue-600 px-3 text-xs font-medium text-white transition hover:bg-blue-500"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  دانلود v{updateInfo.latestVersion}
+                </a>
+              )}
+            </div>
           </div>
         </div>
 

@@ -1,4 +1,10 @@
-export type { AppEventKey, AppEventMap, EventBus, EventHandler } from './contracts/events';
+export type {
+  AppEventKey,
+  AppEventMap,
+  EventBus,
+  EventHandler,
+  UpdateCheckStatusPayload,
+} from './contracts/events';
 export type { StorageAdapter } from './contracts/storage';
 export type {
   DashboardModule,

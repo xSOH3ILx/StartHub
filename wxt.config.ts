@@ -26,6 +26,16 @@ export default defineConfig({
         browser === 'firefox'
           ? basePermissions
           : [...basePermissions, 'favicon'],
+      host_permissions: ['https://api.github.com/*'],
+      ...(browser === 'firefox'
+        ? {
+            browser_specific_settings: {
+              gecko: {
+                id: 'starthub@xSOH3ILx.github.io',
+              },
+            },
+          }
+        : {}),
     };
   },
 });
