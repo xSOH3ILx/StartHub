@@ -1,0 +1,326 @@
+import React, { useEffect, useState } from 'react';
+import { Button } from '../../../shared/ui/Button';
+import { AVAILABLE_ICON_NAMES, getLucideIcon } from '../../../shared/ui/IconMap';
+import { Input } from '../../../shared/ui/Input';
+import { Modal } from '../../../shared/ui/Modal';
+import { cn } from '../../../shared/utils/cn';
+import { isValidHttpUrl, normalizeUrl } from '../../../shared/utils/url';
+import type { BookmarkGroup, BookmarkItem, SiteIcon } from '../schema';
+import type { SiteDraftInput } from '../store';
+
+const MONOGRAM_COLORS = [
+  '#2563eb',
+  '#0284c7',
+  '#10b981',
+  '#8b5cf6',
+  '#ec4899',
+  '#f59e0b',
+  '#ef4444',
+  '#52525b',
+];
+
+interface SiteModalProps {
+  open: boolean;
+  onClose: () => void;
+  groups: BookmarkGroup[];
+  initialGroupId: string;
+  editingItem?: BookmarkItem | null;
+  onSubmit: (targetGroupId: string, draft: SiteDraftInput) => void;
+}
+
+export const SiteModal: React.FC<SiteModalProps> = ({
+  open,
+  onClose,
+  groups,
+  initialGroupId,
+  editingItem,
+  onSubmit,
+}) => {
+  const [title, setTitle] = useState('');
+  const [url, setUrl] = useState('');
+  const [groupId, setGroupId] = useState(initialGroupId);
+  const [description, setDescription] = useState('');
+  const [tagsText, setTagsText] = useState('');
+  const [shortcut, setShortcut] = useState('');
+  const [openInNewTab, setOpenInNewTab] = useState(false);
+
+  const [iconType, setIconType] = useState<SiteIcon['type']>('auto');
+  const [iconUrl, setIconUrl] = useState('');
+  const [lucideName, setLucideName] = useState('Globe');
+  const [monogramColor, setMonogramColor] = useState('#2563eb');
+  const [error, setError] = useState('');
+
+  const editingItemId = editingItem?.id ?? null;
+
+  // مقداردهی فرم فقط هنگام باز شدن مودال یا تغییر آیتم هدف — جلوگیری از ریست شدن هنگام همگام‌سازی تب دیگر
+  useEffect(() => {
+    if (!open) return;
+    setError('');
+    setGroupId(initialGroupId || groups[0]?.id || '');
+
+    if (editingItem) {
+      setTitle(editingItem.title);
+      setUrl(editingItem.url);
+      setDescription(editingItem.description ?? '');
+      setTagsText(editingItem.tags.join(', '));
+      setShortcut(editingItem.shortcut ?? '');
+      setOpenInNewTab(editingItem.openInNewTab);
+      setIconType(editingItem.icon.type);
+      setIconUrl(editingItem.icon.type === 'url' ? editingItem.icon.src : '');
+      setLucideName(
+        editingItem.icon.type === 'lucide' ? editingItem.icon.name : 'Globe'
+      );
+      setMonogramColor(
+        editingItem.icon.type === 'monogram' && editingItem.icon.bgColor
+          ? editingItem.icon.bgColor
+          : '#2563eb'
+      );
+    } else {
+      setTitle('');
+      setUrl('');
+      setDescription('');
+      setTagsText('');
+      setShortcut('');
+      setOpenInNewTab(false);
+      setIconType('auto');
+      setIconUrl('');
+      setLucideName('Globe');
+      setMonogramColor('#2563eb');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editingItemId, initialGroupId]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanTitle = title.trim();
+    const normalized = normalizeUrl(url);
+
+    if (!cleanTitle) {
+      setError('عنوان سایت الزامی است.');
+      return;
+    }
+    if (cleanTitle.length > 80) {
+      setError('عنوان سایت نباید بیش از ۸۰ کاراکتر باشد.');
+      return;
+    }
+    if (!isValidHttpUrl(normalized)) {
+      setError('آدرس URL معتبر نیست (فقط http/https مجاز است، مثال: https://github.com).');
+      return;
+    }
+    if (!groupId || !groups.some((g) => g.id === groupId)) {
+      setError('لطفاً یک گروه معتبر انتخاب کنید.');
+      return;
+    }
+
+    let icon: SiteIcon = { type: 'auto' };
+    if (iconType === 'url') {
+      const normalizedIcon = normalizeUrl(iconUrl);
+      if (!isValidHttpUrl(normalizedIcon)) {
+        setError('لینک آیکون سفارشی معتبر نیست.');
+        return;
+      }
+      icon = { type: 'url', src: normalizedIcon };
+    } else if (iconType === 'lucide') {
+      icon = { type: 'lucide', name: lucideName };
+    } else if (iconType === 'monogram') {
+      icon = { type: 'monogram', bgColor: monogramColor };
+    }
+
+    const tags = tagsText
+      .split(/[,،]/)
+      .map((t) => t.trim().slice(0, 30))
+      .filter(Boolean)
+      .slice(0, 20);
+
+    onSubmit(groupId, {
+      title: cleanTitle,
+      url: normalized,
+      description: description.trim().slice(0, 160) || undefined,
+      icon,
+      tags,
+      shortcut: shortcut.trim().slice(0, 10) || undefined,
+      openInNewTab,
+    });
+    onClose();
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={editingItem ? 'ویرایش سایت' : 'افزودن سایت جدید'}
+      description="سایت در فضای کاری فعلی ذخیره و بلافاصله در دسترس قرار می‌گیرد."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Input
+            label="عنوان سایت"
+            placeholder="مثلاً GitHub"
+            maxLength={80}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            autoFocus
+          />
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-zinc-300">
+              گروه
+            </label>
+            <select
+              value={groupId}
+              onChange={(e) => setGroupId(e.target.value)}
+              className="h-[38px] w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-blue-500/70 focus:outline-none"
+            >
+              {groups.map((grp) => (
+                <option key={grp.id} value={grp.id}>
+                  {grp.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <Input
+          label="آدرس اینترنتی (URL)"
+          dir="ltr"
+          placeholder="https://github.com یا localhost:3000"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+        />
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Input
+            label="کد میانبر جستجو (اختیاری)"
+            dir="ltr"
+            placeholder="مثلاً gh"
+            maxLength={10}
+            value={shortcut}
+            onChange={(e) => setShortcut(e.target.value)}
+          />
+          <Input
+            label="برچسب‌ها (با ویرگول جدا کنید)"
+            placeholder="git, code, tools"
+            value={tagsText}
+            onChange={(e) => setTagsText(e.target.value)}
+          />
+        </div>
+
+        <Input
+          label="توضیح کوتاه (اختیاری)"
+          placeholder="نمایش در Tooltip و جستجو"
+          maxLength={160}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+
+        {/* Icon Mode Selector */}
+        <div className="space-y-2 rounded-xl border border-zinc-800/80 bg-zinc-900/30 p-3">
+          <span className="block text-xs font-medium text-zinc-300">
+            حالت آیکون
+          </span>
+          <div className="grid grid-cols-4 gap-1.5">
+            {(
+              [
+                ['auto', 'خودکار'],
+                ['lucide', 'آیکون خطی'],
+                ['url', 'لینک عکس'],
+                ['monogram', 'حروف اول'],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setIconType(mode)}
+                className={cn(
+                  'rounded-lg border py-1.5 text-xs font-medium transition cursor-pointer',
+                  iconType === mode
+                    ? 'border-blue-500/50 bg-blue-500/15 text-blue-200'
+                    : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {iconType === 'url' && (
+            <Input
+              dir="ltr"
+              placeholder="https://example.com/icon.png"
+              value={iconUrl}
+              onChange={(e) => setIconUrl(e.target.value)}
+            />
+          )}
+
+          {iconType === 'lucide' && (
+            <div className="grid max-h-32 grid-cols-6 gap-1.5 overflow-y-auto pt-1">
+              {AVAILABLE_ICON_NAMES.map((name) => {
+                const IconComp = getLucideIcon(name);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => setLucideName(name)}
+                    title={name}
+                    className={cn(
+                      'flex h-9 items-center justify-center rounded-lg border transition cursor-pointer',
+                      lucideName === name
+                        ? 'border-blue-500 bg-blue-500/20 text-blue-200'
+                        : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-100'
+                    )}
+                  >
+                    <IconComp className="h-4 w-4" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {iconType === 'monogram' && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {MONOGRAM_COLORS.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => setMonogramColor(hex)}
+                  aria-label={`رنگ ${hex}`}
+                  className={cn(
+                    'h-7 w-7 rounded-full transition cursor-pointer',
+                    monogramColor === hex &&
+                      'ring-2 ring-white ring-offset-2 ring-offset-zinc-950'
+                  )}
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        <label className="flex items-center gap-2.5 text-xs text-zinc-300 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={openInNewTab}
+            onChange={(e) => setOpenInNewTab(e.target.checked)}
+            className="h-4 w-4 rounded border-zinc-700 bg-zinc-900 accent-blue-600"
+          />
+          باز شدن سایت در تب جدید (به جای همین تب)
+        </label>
+
+        {error && (
+          <p className="rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-2 text-xs text-red-300">
+            {error}
+          </p>
+        )}
+
+        <div className="flex items-center justify-end gap-2 pt-2">
+          <Button variant="ghost" onClick={onClose}>
+            انصراف
+          </Button>
+          <Button variant="primary" type="submit">
+            {editingItem ? 'ذخیره تغییرات' : 'افزودن سایت'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+};

@@ -1,0 +1,8 @@
+allowBuilds:
+  esbuild: true
+  spawn-sync: true
+
+peerDependencyRules:
+  allowedVersions:
+    react: "19"
+    react-dom: "19"
