@@ -12,6 +12,8 @@ import {
   type BookmarksStoreData,
   type SiteIcon,
   type Workspace,
+  type WorkspaceDensity,
+  type WorkspaceDomainVisibility,
 } from './schema';
 
 export interface SiteDraftInput {
@@ -32,7 +34,12 @@ export interface GroupDraftInput {
 
 export interface WorkspaceDraftInput {
   name: string;
+  description?: string;
   icon: string;
+  accentColor?: string;
+  columns?: number;
+  density?: WorkspaceDensity;
+  domainSubtitle?: WorkspaceDomainVisibility;
 }
 
 interface BookmarksState {
@@ -48,13 +55,25 @@ interface BookmarksState {
   addWorkspace: (input: WorkspaceDraftInput) => string;
   updateWorkspace: (workspaceId: string, input: WorkspaceDraftInput) => void;
   deleteWorkspace: (workspaceId: string) => void;
+  reorderWorkspaces: (activeWorkspaceId: string, overWorkspaceId: string) => void;
+  moveWorkspaceToIndex: (workspaceId: string, targetIndex: number) => void;
 
   // Group Actions
   addGroup: (workspaceId: string, input: GroupDraftInput) => string;
-  updateGroup: (workspaceId: string, groupId: string, input: GroupDraftInput) => void;
+  updateGroup: (
+    workspaceId: string,
+    groupId: string,
+    input: GroupDraftInput,
+    targetWorkspaceId?: string
+  ) => void;
   deleteGroup: (workspaceId: string, groupId: string) => void;
   toggleGroupCollapse: (workspaceId: string, groupId: string) => void;
   reorderGroups: (workspaceId: string, activeGroupId: string, overGroupId: string) => void;
+  moveGroupToWorkspace: (
+    sourceWorkspaceId: string,
+    targetWorkspaceId: string,
+    groupId: string
+  ) => void;
 
   // Site Item Actions
   addItem: (workspaceId: string, groupId: string, input: SiteDraftInput) => string;
@@ -177,7 +196,12 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
       const newWorkspace: Workspace = {
         id,
         name: input.name.trim().slice(0, 40),
+        description: input.description?.trim().slice(0, 120) || undefined,
         icon: input.icon || 'LayoutGrid',
+        accentColor: input.accentColor || undefined,
+        columns: Math.min(3, Math.max(1, input.columns ?? 2)),
+        density: input.density ?? 'inherit',
+        domainSubtitle: input.domainSubtitle ?? 'inherit',
         groups: [
           {
             id: createId('grp'),
@@ -207,7 +231,12 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
             ? {
                 ...ws,
                 name: input.name.trim().slice(0, 40),
+                description: input.description?.trim().slice(0, 120) || undefined,
                 icon: input.icon || ws.icon,
+                accentColor: input.accentColor || undefined,
+                columns: Math.min(3, Math.max(1, input.columns ?? ws.columns)),
+                density: input.density ?? ws.density,
+                domainSubtitle: input.domainSubtitle ?? ws.domainSubtitle,
               }
             : ws
         ),
@@ -228,6 +257,32 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
         ...current,
         activeWorkspaceId: nextActive,
         workspaces: remaining,
+      });
+    },
+
+    reorderWorkspaces: (activeWorkspaceId, overWorkspaceId) => {
+      if (activeWorkspaceId === overWorkspaceId) return;
+      const current = get().data;
+      const oldIndex = current.workspaces.findIndex((w) => w.id === activeWorkspaceId);
+      const newIndex = current.workspaces.findIndex((w) => w.id === overWorkspaceId);
+      if (oldIndex === -1 || newIndex === -1) return;
+
+      commit({
+        ...current,
+        workspaces: arrayMove(current.workspaces, oldIndex, newIndex),
+      });
+    },
+
+    moveWorkspaceToIndex: (workspaceId, targetIndex) => {
+      const current = get().data;
+      const oldIndex = current.workspaces.findIndex((w) => w.id === workspaceId);
+      if (oldIndex === -1) return;
+      const clampedTarget = Math.max(0, Math.min(current.workspaces.length - 1, targetIndex));
+      if (oldIndex === clampedTarget) return;
+
+      commit({
+        ...current,
+        workspaces: arrayMove(current.workspaces, oldIndex, clampedTarget),
       });
     },
 
@@ -255,27 +310,61 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
       return id;
     },
 
-    updateGroup: (workspaceId, groupId, input) => {
+    updateGroup: (sourceWorkspaceId, groupId, input, targetWorkspaceId) => {
       const current = get().data;
+      const destWorkspaceId =
+        targetWorkspaceId &&
+        current.workspaces.some((w) => w.id === targetWorkspaceId)
+          ? targetWorkspaceId
+          : sourceWorkspaceId;
+
+      const sourceWorkspace = current.workspaces.find(
+        (w) => w.id === sourceWorkspaceId
+      );
+      const existingGroup = sourceWorkspace?.groups.find((g) => g.id === groupId);
+      if (!existingGroup) return;
+
+      const updatedGroup: BookmarkGroup = {
+        ...existingGroup,
+        title: input.title.trim().slice(0, 60),
+        accentColor: input.accentColor,
+        columns: Math.min(4, Math.max(1, input.columns)),
+      };
+
+      if (destWorkspaceId === sourceWorkspaceId) {
+        commit({
+          ...current,
+          workspaces: current.workspaces.map((ws) =>
+            ws.id === sourceWorkspaceId
+              ? {
+                  ...ws,
+                  groups: ws.groups.map((grp) =>
+                    grp.id === groupId ? updatedGroup : grp
+                  ),
+                }
+              : ws
+          ),
+        });
+        return;
+      }
+
       commit({
         ...current,
-        workspaces: current.workspaces.map((ws) =>
-          ws.id === workspaceId
-            ? {
-                ...ws,
-                groups: ws.groups.map((grp) =>
-                  grp.id === groupId
-                    ? {
-                        ...grp,
-                        title: input.title.trim().slice(0, 60),
-                        accentColor: input.accentColor,
-                        columns: Math.min(4, Math.max(1, input.columns)),
-                      }
-                    : grp
-                ),
-              }
-            : ws
-        ),
+        workspaces: current.workspaces.map((ws) => {
+          if (ws.id === sourceWorkspaceId) {
+            return {
+              ...ws,
+              groups: ws.groups.filter((grp) => grp.id !== groupId),
+            };
+          }
+          if (ws.id === destWorkspaceId) {
+            return {
+              ...ws,
+              groups: [...ws.groups, updatedGroup],
+            };
+          }
+          return ws;
+        }),
       });
     },
 
@@ -320,6 +409,39 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
           const newIndex = ws.groups.findIndex((g) => g.id === overGroupId);
           if (oldIndex === -1 || newIndex === -1) return ws;
           return { ...ws, groups: arrayMove(ws.groups, oldIndex, newIndex) };
+        }),
+      });
+    },
+
+    moveGroupToWorkspace: (sourceWorkspaceId, targetWorkspaceId, groupId) => {
+      if (sourceWorkspaceId === targetWorkspaceId) return;
+      const current = get().data;
+
+      const sourceWorkspace = current.workspaces.find(
+        (w) => w.id === sourceWorkspaceId
+      );
+      const targetExists = current.workspaces.some(
+        (w) => w.id === targetWorkspaceId
+      );
+      const movingGroup = sourceWorkspace?.groups.find((g) => g.id === groupId);
+      if (!movingGroup || !targetExists) return;
+
+      commit({
+        ...current,
+        workspaces: current.workspaces.map((ws) => {
+          if (ws.id === sourceWorkspaceId) {
+            return {
+              ...ws,
+              groups: ws.groups.filter((g) => g.id !== groupId),
+            };
+          }
+          if (ws.id === targetWorkspaceId) {
+            return {
+              ...ws,
+              groups: [...ws.groups, movingGroup],
+            };
+          }
+          return ws;
         }),
       });
     },

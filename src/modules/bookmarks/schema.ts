@@ -48,10 +48,18 @@ export const BookmarkGroupSchema = z.object({
   items: z.array(BookmarkItemSchema).default([]),
 });
 
+export const WorkspaceDensitySchema = z.enum(['inherit', 'normal', 'dense']);
+export const WorkspaceDomainVisibilitySchema = z.enum(['inherit', 'show', 'hide']);
+
 export const WorkspaceSchema = z.object({
   id: z.string().min(1),
   name: z.string().trim().min(1).max(40),
+  description: z.string().trim().max(120).optional(),
   icon: z.string().min(1).default('LayoutGrid'),
+  accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  columns: z.number().int().min(1).max(3).default(2),
+  density: WorkspaceDensitySchema.default('inherit'),
+  domainSubtitle: WorkspaceDomainVisibilitySchema.default('inherit'),
   groups: z.array(BookmarkGroupSchema).default([]),
 });
 
@@ -127,6 +135,8 @@ export const BookmarksModuleConfigSchema = z.object({
 export type SiteIcon = z.infer<typeof SiteIconSchema>;
 export type BookmarkItem = z.infer<typeof BookmarkItemSchema>;
 export type BookmarkGroup = z.infer<typeof BookmarkGroupSchema>;
+export type WorkspaceDensity = z.infer<typeof WorkspaceDensitySchema>;
+export type WorkspaceDomainVisibility = z.infer<typeof WorkspaceDomainVisibilitySchema>;
 export type Workspace = z.infer<typeof WorkspaceSchema>;
 export type BookmarksStoreData = z.infer<typeof BookmarksStoreSchema>;
 export type BookmarksBackupFile = z.infer<typeof BookmarksBackupSchema>;

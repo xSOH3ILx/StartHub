@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Input } from '../../../shared/ui/Input';
 import { Modal } from '../../../shared/ui/Modal';
 import { cn } from '../../../shared/utils/cn';
-import type { BookmarkGroup } from '../schema';
+import type { BookmarkGroup, Workspace } from '../schema';
 import type { GroupDraftInput } from '../store';
 
 const ACCENT_COLORS = [
@@ -21,18 +21,24 @@ interface GroupModalProps {
   open: boolean;
   onClose: () => void;
   editingGroup?: BookmarkGroup | null;
-  onSubmit: (draft: GroupDraftInput) => void;
+  workspaces?: Workspace[];
+  currentWorkspaceId?: string;
+  onSubmit: (draft: GroupDraftInput, targetWorkspaceId?: string) => void;
 }
 
 export const GroupModal: React.FC<GroupModalProps> = ({
   open,
   onClose,
   editingGroup,
+  workspaces = [],
+  currentWorkspaceId = '',
   onSubmit,
 }) => {
+  const workspaceSelectId = useId();
   const [title, setTitle] = useState('');
   const [columns, setColumns] = useState(2);
   const [accentColor, setAccentColor] = useState('#3b82f6');
+  const [targetWorkspaceId, setTargetWorkspaceId] = useState(currentWorkspaceId);
   const [error, setError] = useState('');
 
   const editingGroupId = editingGroup?.id ?? null;
@@ -40,6 +46,7 @@ export const GroupModal: React.FC<GroupModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setError('');
+    setTargetWorkspaceId(currentWorkspaceId || workspaces[0]?.id || '');
     if (editingGroup) {
       setTitle(editingGroup.title);
       setColumns(editingGroup.columns);
@@ -50,7 +57,7 @@ export const GroupModal: React.FC<GroupModalProps> = ({
       setAccentColor('#3b82f6');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, editingGroupId]);
+  }, [open, editingGroupId, currentWorkspaceId]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,9 +66,17 @@ export const GroupModal: React.FC<GroupModalProps> = ({
       setError('نام گروه الزامی است.');
       return;
     }
-    onSubmit({ title: cleanTitle.slice(0, 60), columns, accentColor });
+    onSubmit(
+      { title: cleanTitle.slice(0, 60), columns, accentColor },
+      targetWorkspaceId || undefined
+    );
     onClose();
   };
+
+  const isMovingWorkspace =
+    Boolean(editingGroup) &&
+    Boolean(targetWorkspaceId) &&
+    targetWorkspaceId !== currentWorkspaceId;
 
   return (
     <Modal
@@ -80,6 +95,35 @@ export const GroupModal: React.FC<GroupModalProps> = ({
           error={error}
           autoFocus
         />
+
+        {workspaces.length > 1 && (
+          <div className="space-y-1.5">
+            <label
+              htmlFor={workspaceSelectId}
+              className="block text-xs font-medium text-ink-secondary"
+            >
+              تب (فضای کاری)
+            </label>
+            <select
+              id={workspaceSelectId}
+              value={targetWorkspaceId}
+              onChange={(e) => setTargetWorkspaceId(e.target.value)}
+              className="h-[38px] w-full rounded-xl border border-border bg-surface px-3 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+            >
+              {workspaces.map((ws) => (
+                <option key={ws.id} value={ws.id}>
+                  {ws.name}
+                  {ws.id === currentWorkspaceId ? ' (تب فعلی)' : ''}
+                </option>
+              ))}
+            </select>
+            {isMovingWorkspace && (
+              <p className="text-[11px] text-accent-ink-muted">
+                این دسته با تمام سایت‌هایش پس از ذخیره به تب انتخاب‌شده منتقل می‌شود.
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="space-y-1.5">
           <span className="block text-xs font-medium text-ink-secondary">
@@ -103,7 +147,7 @@ export const GroupModal: React.FC<GroupModalProps> = ({
             ))}
           </div>
           <p className="text-[11px] text-ink-muted">
-            گروه‌های ۳ و ۴ ستونه به صورت تمام‌عرض در صفحه نمایش داده می‌شوند.
+            گروه‌های ۳ و ۴ ستونه در چیدمان چندستونه به صورت تمام‌عرض نمایش داده می‌شوند.
           </p>
         </div>
 
@@ -134,7 +178,11 @@ export const GroupModal: React.FC<GroupModalProps> = ({
             انصراف
           </Button>
           <Button variant="primary" type="submit">
-            {editingGroup ? 'ذخیره' : 'ساخت گروه'}
+            {editingGroup
+              ? isMovingWorkspace
+                ? 'ذخیره و انتقال'
+                : 'ذخیره'
+              : 'ساخت گروه'}
           </Button>
         </div>
       </form>

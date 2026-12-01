@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import {
   rectSortingStrategy,
@@ -7,6 +7,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
+  ArrowRightLeft,
   ChevronDown,
   ChevronLeft,
   GripHorizontal,
@@ -15,8 +16,9 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { LinkOpenBehavior } from '../../../core';
+import { getLucideIcon } from '../../../shared/ui/IconMap';
 import { cn } from '../../../shared/utils/cn';
-import type { BookmarkGroup, BookmarkItem } from '../schema';
+import type { BookmarkGroup, BookmarkItem, Workspace } from '../schema';
 import { SiteTile } from './SiteTile';
 
 const GRID_COLS_CLASS: Record<number, string> = {
@@ -28,6 +30,8 @@ const GRID_COLS_CLASS: Record<number, string> = {
 
 interface GroupCardProps {
   group: BookmarkGroup;
+  workspaceColumns?: number;
+  otherWorkspaces?: Workspace[];
   showDomainSubtitle?: boolean;
   denseMode?: boolean;
   linkOpenBehavior?: LinkOpenBehavior;
@@ -36,12 +40,15 @@ interface GroupCardProps {
   onAddSite: (groupId: string) => void;
   onEditGroup: (group: BookmarkGroup) => void;
   onDeleteGroup: (group: BookmarkGroup) => void;
+  onMoveGroupToWorkspace?: (groupId: string, targetWorkspaceId: string) => void;
   onEditSite: (item: BookmarkItem, groupId: string) => void;
   onDeleteSite: (item: BookmarkItem, groupId: string) => void;
 }
 
 export const GroupCard: React.FC<GroupCardProps> = ({
   group,
+  workspaceColumns = 2,
+  otherWorkspaces = [],
   showDomainSubtitle = true,
   denseMode = false,
   linkOpenBehavior = 'site-default',
@@ -50,9 +57,13 @@ export const GroupCard: React.FC<GroupCardProps> = ({
   onAddSite,
   onEditGroup,
   onDeleteGroup,
+  onMoveGroupToWorkspace,
   onEditSite,
   onDeleteSite,
 }) => {
+  const [moveMenuOpen, setMoveMenuOpen] = useState(false);
+  const moveMenuRef = useRef<HTMLDivElement>(null);
+
   const {
     attributes,
     listeners,
@@ -79,6 +90,33 @@ export const GroupCard: React.FC<GroupCardProps> = ({
     },
   });
 
+  useEffect(() => {
+    if (!moveMenuOpen) return;
+
+    const handlePointerDown = (e: MouseEvent) => {
+      if (
+        moveMenuRef.current &&
+        !moveMenuRef.current.contains(e.target as Node)
+      ) {
+        setMoveMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setMoveMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moveMenuOpen]);
+
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -87,8 +125,17 @@ export const GroupCard: React.FC<GroupCardProps> = ({
 
   const itemSortableIds = group.items.map((item) => `item:${item.id}`);
 
-  // گروه‌های ۳ و ۴ ستونه در چیدمان Bento تمام عرض می‌شوند تا سایت‌ها فشرده نشوند
-  const spanFullWidth = group.columns >= 3;
+  // گروه‌های ۳ و ۴ ستونه در چیدمان چندستونه تب تمام عرض می‌شوند تا سایت‌ها فشرده نشوند
+  const spanClass =
+    group.columns >= 3
+      ? workspaceColumns >= 3
+        ? 'md:col-span-2 xl:col-span-3'
+        : workspaceColumns === 2
+          ? 'lg:col-span-2'
+          : ''
+      : '';
+
+  const showMenu = moveMenuOpen && !isDragging && !isOverlay;
 
   const itemsGrid = (
     <div
@@ -121,7 +168,8 @@ export const GroupCard: React.FC<GroupCardProps> = ({
       className={cn(
         'flex flex-col rounded-2xl border border-border bg-surface backdrop-blur-md transition-all',
         denseMode ? 'p-3' : 'p-4',
-        spanFullWidth && 'lg:col-span-2',
+        spanClass,
+        showMenu && 'relative z-30',
         isDragging && 'opacity-35 ring-2 ring-accent-border',
         isOverlay && 'border-accent-border bg-surface-elevated',
         isOver && 'border-accent-border bg-accent-soft'
@@ -141,6 +189,7 @@ export const GroupCard: React.FC<GroupCardProps> = ({
               type="button"
               {...attributes}
               {...listeners}
+              title="کشیدن برای مرتب‌سازی یا انتقال به تب دیگر"
               aria-label="جابه‌جایی گروه"
               className="touch-none cursor-grab rounded p-1 text-ink-faint transition hover:bg-surface-subtle hover:text-ink active:cursor-grabbing"
             >
@@ -184,6 +233,73 @@ export const GroupCard: React.FC<GroupCardProps> = ({
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
+
+            {otherWorkspaces.length > 0 && onMoveGroupToWorkspace && (
+              <div ref={moveMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setMoveMenuOpen((prev) => !prev)}
+                  title="انتقال دسته به تب دیگر"
+                  aria-label={`انتقال ${group.title} به تب دیگر`}
+                  aria-expanded={showMenu}
+                  aria-haspopup="menu"
+                  className={cn(
+                    'rounded-lg p-1.5 transition cursor-pointer',
+                    showMenu
+                      ? 'bg-accent-soft text-accent-ink'
+                      : 'text-ink-muted hover:bg-surface-subtle hover:text-ink'
+                  )}
+                >
+                  <ArrowRightLeft className="h-3.5 w-3.5" />
+                </button>
+
+                {showMenu && (
+                  <div
+                    role="menu"
+                    aria-label="انتخاب تب مقصد"
+                    className="absolute left-0 top-full z-40 mt-1.5 w-52 rounded-xl border border-border-strong bg-surface-elevated p-1.5 backdrop-blur-xl"
+                    style={{ boxShadow: 'var(--shadow-elevated)' }}
+                  >
+                    <div className="px-2 py-1 text-[11px] font-medium text-ink-muted">
+                      انتقال دسته به تب...
+                    </div>
+                    <div className="max-h-56 space-y-0.5 overflow-y-auto">
+                      {otherWorkspaces.map((ws) => {
+                        const WsIcon = getLucideIcon(ws.icon);
+                        return (
+                          <button
+                            key={ws.id}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setMoveMenuOpen(false);
+                              onMoveGroupToWorkspace(group.id, ws.id);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-right text-xs text-ink-secondary transition hover:bg-surface-hover hover:text-ink cursor-pointer"
+                          >
+                            {ws.accentColor && (
+                              <span
+                                aria-hidden="true"
+                                className="h-2 w-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: ws.accentColor }}
+                              />
+                            )}
+                            <WsIcon className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+                            <span className="min-w-0 flex-1 truncate">
+                              {ws.name}
+                            </span>
+                            <span className="text-[10px] font-mono text-ink-faint">
+                              {ws.groups.length}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <button
               type="button"
               onClick={() => onEditGroup(group)}

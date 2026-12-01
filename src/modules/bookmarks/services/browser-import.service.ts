@@ -116,6 +116,9 @@ export async function readBrowserBookmarksAsWorkspace(
     id: createId('ws'),
     name: workspaceName,
     icon: 'Bookmark',
+    columns: 2,
+    density: 'inherit',
+    domainSubtitle: 'inherit',
     groups,
   };
 

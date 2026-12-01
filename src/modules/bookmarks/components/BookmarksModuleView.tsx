@@ -43,7 +43,7 @@ import { SiteFavicon } from './SiteFavicon';
 import { SiteModal } from './SiteModal';
 import { SiteTile } from './SiteTile';
 import { WorkspaceModal } from './WorkspaceModal';
-import { WorkspaceTabs } from './WorkspaceTabs';
+import { WorkspaceTabPill, WorkspaceTabs } from './WorkspaceTabs';
 
 interface SearchResultEntry {
   item: BookmarkItem;
@@ -61,6 +61,7 @@ type ConfirmDialogState = {
 type ActiveDragPayload =
   | { type: 'item'; item: BookmarkItem; groupId: string }
   | { type: 'group'; group: BookmarkGroup }
+  | { type: 'workspace'; workspace: Workspace }
   | null;
 
 function normalizeSearchText(text: string): string {
@@ -84,11 +85,14 @@ export const BookmarksModuleView: React.FC<
     addWorkspace,
     updateWorkspace,
     deleteWorkspace,
+    reorderWorkspaces,
+    moveWorkspaceToIndex,
     addGroup,
     updateGroup,
     deleteGroup,
     toggleGroupCollapse,
     reorderGroups,
+    moveGroupToWorkspace,
     addItem,
     updateItem,
     deleteItem,
@@ -99,8 +103,8 @@ export const BookmarksModuleView: React.FC<
   } = useBookmarksStore();
 
   const { settings } = useAppSettingsStore();
-  const effectiveShowDomain = settings.showDomainSubtitle ?? config.showDomainSubtitle;
-  const effectiveDenseMode = settings.denseMode ?? config.denseMode;
+  const baseShowDomain = settings.showDomainSubtitle ?? config.showDomainSubtitle;
+  const baseDenseMode = settings.denseMode ?? config.denseMode;
 
   // Modal States
   const [siteModalOpen, setSiteModalOpen] = useState(false);
@@ -147,55 +151,100 @@ export const BookmarksModuleView: React.FC<
     })
   );
 
-  /**
-   * الگوریتم Collision آگاه از نوع (Type-Aware)
-   */
-  const collisionDetection = useCallback<CollisionDetection>((args) => {
-    const activeType = args.active.data.current?.type;
-
-    if (activeType === 'group') {
-      const groupContainers = args.droppableContainers.filter(
-        (c) => c.data.current?.type === 'group'
-      );
-      return closestCorners({ ...args, droppableContainers: groupContainers });
-    }
-
-    if (activeType === 'item') {
-      const itemAndDropzoneContainers = args.droppableContainers.filter(
-        (c) =>
-          c.data.current?.type === 'item' ||
-          c.data.current?.type === 'group-dropzone'
-      );
-
-      const pointerHits = pointerWithin({
-        ...args,
-        droppableContainers: itemAndDropzoneContainers,
-      });
-
-      if (pointerHits.length > 0) {
-        const containerTypeById = new Map(
-          itemAndDropzoneContainers.map((c) => [c.id, c.data.current?.type])
-        );
-        const itemHit = pointerHits.find(
-          (hit) => containerTypeById.get(hit.id) === 'item'
-        );
-        return itemHit ? [itemHit] : [pointerHits[0]];
-      }
-
-      return closestCorners({
-        ...args,
-        droppableContainers: itemAndDropzoneContainers,
-      });
-    }
-
-    return closestCorners(args);
-  }, []);
-
   const activeWorkspace = useMemo(
     () =>
       data.workspaces.find((w) => w.id === data.activeWorkspaceId) ??
       data.workspaces[0],
     [data.workspaces, data.activeWorkspaceId]
+  );
+
+  const otherWorkspaces = useMemo(
+    () => data.workspaces.filter((w) => w.id !== activeWorkspace.id),
+    [data.workspaces, activeWorkspace.id]
+  );
+
+  const effectiveShowDomain =
+    activeWorkspace.domainSubtitle === 'show'
+      ? true
+      : activeWorkspace.domainSubtitle === 'hide'
+        ? false
+        : baseShowDomain;
+
+  const effectiveDenseMode =
+    activeWorkspace.density === 'dense'
+      ? true
+      : activeWorkspace.density === 'normal'
+        ? false
+        : baseDenseMode;
+
+  /**
+   * الگوریتم Collision آگاه از نوع (Type-Aware)
+   */
+  const collisionDetection = useCallback<CollisionDetection>(
+    (args) => {
+      const activeType = args.active.data.current?.type;
+
+      if (activeType === 'workspace') {
+        const workspaceContainers = args.droppableContainers.filter(
+          (c) => c.data.current?.type === 'workspace'
+        );
+        return closestCorners({
+          ...args,
+          droppableContainers: workspaceContainers,
+        });
+      }
+
+      if (activeType === 'group') {
+        const otherWorkspaceContainers = args.droppableContainers.filter(
+          (c) =>
+            c.data.current?.type === 'workspace' &&
+            c.data.current?.workspaceId !== activeWorkspace.id
+        );
+        const workspaceHits = pointerWithin({
+          ...args,
+          droppableContainers: otherWorkspaceContainers,
+        });
+        if (workspaceHits.length > 0) {
+          return [workspaceHits[0]];
+        }
+
+        const groupContainers = args.droppableContainers.filter(
+          (c) => c.data.current?.type === 'group'
+        );
+        return closestCorners({ ...args, droppableContainers: groupContainers });
+      }
+
+      if (activeType === 'item') {
+        const itemAndDropzoneContainers = args.droppableContainers.filter(
+          (c) =>
+            c.data.current?.type === 'item' ||
+            c.data.current?.type === 'group-dropzone'
+        );
+
+        const pointerHits = pointerWithin({
+          ...args,
+          droppableContainers: itemAndDropzoneContainers,
+        });
+
+        if (pointerHits.length > 0) {
+          const containerTypeById = new Map(
+            itemAndDropzoneContainers.map((c) => [c.id, c.data.current?.type])
+          );
+          const itemHit = pointerHits.find(
+            (hit) => containerTypeById.get(hit.id) === 'item'
+          );
+          return itemHit ? [itemHit] : [pointerHits[0]];
+        }
+
+        return closestCorners({
+          ...args,
+          droppableContainers: itemAndDropzoneContainers,
+        });
+      }
+
+      return closestCorners(args);
+    },
+    [activeWorkspace.id]
   );
 
   // جستجوی آنی سراسری بین تمام فضاهای کاری (با اولویت مطلق کد میانبر دقیق)
@@ -284,6 +333,26 @@ export const BookmarksModuleView: React.FC<
     }
   };
 
+  const handleMoveGroupToWorkspace = useCallback(
+    (groupId: string, targetWorkspaceId: string) => {
+      if (targetWorkspaceId === activeWorkspace.id) return;
+      const movingGroup = activeWorkspace.groups.find((g) => g.id === groupId);
+      const targetWs = data.workspaces.find((w) => w.id === targetWorkspaceId);
+      if (!movingGroup || !targetWs) return;
+
+      moveGroupToWorkspace(activeWorkspace.id, targetWorkspaceId, groupId);
+      toast.success(
+        `دسته «${movingGroup.title}» به تب «${targetWs.name}» منتقل شد.`
+      );
+    },
+    [
+      activeWorkspace.id,
+      activeWorkspace.groups,
+      data.workspaces,
+      moveGroupToWorkspace,
+    ]
+  );
+
   // Drag & Drop Handlers
   const handleDragStart = (event: DragStartEvent) => {
     const activeData = event.active.data.current;
@@ -302,6 +371,13 @@ export const BookmarksModuleView: React.FC<
       if (foundGroup) {
         setActiveDrag({ type: 'group', group: foundGroup });
       }
+    } else if (activeData?.type === 'workspace') {
+      const foundWs = data.workspaces.find(
+        (w) => w.id === activeData.workspaceId
+      );
+      if (foundWs) {
+        setActiveDrag({ type: 'workspace', workspace: foundWs });
+      }
     }
   };
 
@@ -314,7 +390,26 @@ export const BookmarksModuleView: React.FC<
     const overData = over.data.current;
     if (!activeData || !overData) return;
 
+    if (activeData.type === 'workspace') {
+      const targetWorkspaceId = overData.workspaceId as string | undefined;
+      if (targetWorkspaceId && targetWorkspaceId !== activeData.workspaceId) {
+        reorderWorkspaces(activeData.workspaceId, targetWorkspaceId);
+      }
+      return;
+    }
+
     if (activeData.type === 'group') {
+      if (overData.type === 'workspace') {
+        const targetWorkspaceId = overData.workspaceId as string | undefined;
+        if (targetWorkspaceId) {
+          handleMoveGroupToWorkspace(
+            activeData.groupId as string,
+            targetWorkspaceId
+          );
+        }
+        return;
+      }
+
       const targetGroupId = overData.groupId as string | undefined;
       if (targetGroupId && targetGroupId !== activeData.groupId) {
         reorderGroups(activeWorkspace.id, activeData.groupId, targetGroupId);
@@ -402,6 +497,19 @@ export const BookmarksModuleView: React.FC<
 
   const isSearching = searchQuery.trim().length > 0;
   const groupSortableIds = activeWorkspace.groups.map((g) => `group:${g.id}`);
+  const workspaceColumns = activeWorkspace.columns ?? 2;
+  const groupsGridClass =
+    workspaceColumns === 1
+      ? 'grid grid-cols-1'
+      : workspaceColumns === 3
+        ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
+        : 'grid grid-cols-1 lg:grid-cols-2';
+  const editingWsIndex = editingWs
+    ? Math.max(
+        0,
+        data.workspaces.findIndex((w) => w.id === editingWs.id)
+      )
+    : 0;
 
   return (
     <div className="space-y-5">
@@ -424,25 +532,7 @@ export const BookmarksModuleView: React.FC<
         eventBus={context.eventBus}
       />
 
-      {/* Workspace Tabs */}
-      {!isSearching && (
-        <WorkspaceTabs
-          workspaces={data.workspaces}
-          activeWorkspaceId={activeWorkspace.id}
-          onSelect={setActiveWorkspace}
-          onAdd={() => {
-            setEditingWs(null);
-            setWsModalOpen(true);
-          }}
-          onEdit={(ws) => {
-            setEditingWs(ws);
-            setWsModalOpen(true);
-          }}
-          onDelete={handleDeleteWorkspace}
-        />
-      )}
-
-      {/* Search Results View OR Bento Grid View */}
+      {/* Search Results View OR Workspaces + Bento Grid View */}
       {isSearching ? (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
@@ -542,24 +632,6 @@ export const BookmarksModuleView: React.FC<
             </div>
           )}
         </section>
-      ) : activeWorkspace.groups.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-surface py-16 text-center">
-          <p className="text-sm text-ink-muted">
-            هنوز هیچ گروهی در فضای «{activeWorkspace.name}» ندارید.
-          </p>
-          <Button
-            variant="primary"
-            size="sm"
-            className="mt-4"
-            onClick={() => {
-              setEditingGroup(null);
-              setGroupModalOpen(true);
-            }}
-          >
-            <FolderPlus className="h-3.5 w-3.5" />
-            ساخت اولین گروه
-          </Button>
-        </div>
       ) : (
         <DndContext
           sensors={sensors}
@@ -568,39 +640,83 @@ export const BookmarksModuleView: React.FC<
           onDragCancel={() => setActiveDrag(null)}
           onDragEnd={handleDragEnd}
         >
-          <SortableContext
-            items={groupSortableIds}
-            strategy={rectSortingStrategy}
-          >
-            <div
-              className={
-                effectiveDenseMode
-                  ? 'grid grid-cols-1 gap-3 lg:grid-cols-2'
-                  : 'grid grid-cols-1 gap-4 lg:grid-cols-2'
-              }
-            >
-              {activeWorkspace.groups.map((group) => (
-                <GroupCard
-                  key={group.id}
-                  group={group}
-                  showDomainSubtitle={effectiveShowDomain}
-                  denseMode={effectiveDenseMode}
-                  linkOpenBehavior={settings.linkOpenBehavior}
-                  onToggleCollapse={(gid) =>
-                    toggleGroupCollapse(activeWorkspace.id, gid)
-                  }
-                  onAddSite={(gid) => openAddSiteModal(gid)}
-                  onEditGroup={(grp) => {
-                    setEditingGroup(grp);
-                    setGroupModalOpen(true);
-                  }}
-                  onDeleteGroup={handleDeleteGroup}
-                  onEditSite={openEditSiteModal}
-                  onDeleteSite={handleDeleteSite}
-                />
-              ))}
+          {/* Workspace Tabs */}
+          <div className="space-y-2.5">
+            <WorkspaceTabs
+              workspaces={data.workspaces}
+              activeWorkspaceId={activeWorkspace.id}
+              isDraggingGroup={activeDrag?.type === 'group'}
+              onSelect={setActiveWorkspace}
+              onAdd={() => {
+                setEditingWs(null);
+                setWsModalOpen(true);
+              }}
+              onEdit={(ws) => {
+                setEditingWs(ws);
+                setWsModalOpen(true);
+              }}
+              onDelete={handleDeleteWorkspace}
+            />
+
+            {activeWorkspace.description && (
+              <p className="text-xs text-ink-muted">
+                {activeWorkspace.description}
+              </p>
+            )}
+          </div>
+
+          {activeWorkspace.groups.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-surface py-16 text-center">
+              <p className="text-sm text-ink-muted">
+                هنوز هیچ گروهی در فضای «{activeWorkspace.name}» ندارید.
+              </p>
+              <Button
+                variant="primary"
+                size="sm"
+                className="mt-4"
+                onClick={() => {
+                  setEditingGroup(null);
+                  setGroupModalOpen(true);
+                }}
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                ساخت اولین گروه
+              </Button>
             </div>
-          </SortableContext>
+          ) : (
+            <SortableContext
+              items={groupSortableIds}
+              strategy={rectSortingStrategy}
+            >
+              <div
+                className={`${groupsGridClass} ${effectiveDenseMode ? 'gap-3' : 'gap-4'}`}
+              >
+                {activeWorkspace.groups.map((group) => (
+                  <GroupCard
+                    key={group.id}
+                    group={group}
+                    workspaceColumns={workspaceColumns}
+                    otherWorkspaces={otherWorkspaces}
+                    showDomainSubtitle={effectiveShowDomain}
+                    denseMode={effectiveDenseMode}
+                    linkOpenBehavior={settings.linkOpenBehavior}
+                    onToggleCollapse={(gid) =>
+                      toggleGroupCollapse(activeWorkspace.id, gid)
+                    }
+                    onAddSite={(gid) => openAddSiteModal(gid)}
+                    onEditGroup={(grp) => {
+                      setEditingGroup(grp);
+                      setGroupModalOpen(true);
+                    }}
+                    onDeleteGroup={handleDeleteGroup}
+                    onMoveGroupToWorkspace={handleMoveGroupToWorkspace}
+                    onEditSite={openEditSiteModal}
+                    onDeleteSite={handleDeleteSite}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          )}
 
           <DragOverlay>
             {activeDrag?.type === 'item' ? (
@@ -617,6 +733,7 @@ export const BookmarksModuleView: React.FC<
             ) : activeDrag?.type === 'group' ? (
               <GroupCard
                 group={activeDrag.group}
+                workspaceColumns={workspaceColumns}
                 showDomainSubtitle={effectiveShowDomain}
                 denseMode={effectiveDenseMode}
                 linkOpenBehavior={settings.linkOpenBehavior}
@@ -627,6 +744,12 @@ export const BookmarksModuleView: React.FC<
                 onDeleteGroup={() => {}}
                 onEditSite={() => {}}
                 onDeleteSite={() => {}}
+              />
+            ) : activeDrag?.type === 'workspace' ? (
+              <WorkspaceTabPill
+                workspace={activeDrag.workspace}
+                isActive={activeDrag.workspace.id === activeWorkspace.id}
+                isOverlay
               />
             ) : null}
           </DragOverlay>
@@ -661,13 +784,35 @@ export const BookmarksModuleView: React.FC<
         open={groupModalOpen}
         onClose={() => setGroupModalOpen(false)}
         editingGroup={editingGroup}
-        onSubmit={(draft) => {
+        workspaces={data.workspaces}
+        currentWorkspaceId={activeWorkspace.id}
+        onSubmit={(draft, targetWorkspaceId) => {
+          const destWorkspaceId = targetWorkspaceId || activeWorkspace.id;
+          const destWs = data.workspaces.find((w) => w.id === destWorkspaceId);
+
           if (editingGroup) {
-            updateGroup(activeWorkspace.id, editingGroup.id, draft);
-            toast.success('گروه به‌روزرسانی شد.');
+            updateGroup(
+              activeWorkspace.id,
+              editingGroup.id,
+              draft,
+              destWorkspaceId
+            );
+            if (destWorkspaceId !== activeWorkspace.id && destWs) {
+              toast.success(
+                `دسته «${draft.title}» به تب «${destWs.name}» منتقل و ذخیره شد.`
+              );
+            } else {
+              toast.success('گروه به‌روزرسانی شد.');
+            }
           } else {
-            addGroup(activeWorkspace.id, draft);
-            toast.success(`گروه «${draft.title}» ساخته شد.`);
+            addGroup(destWorkspaceId, draft);
+            if (destWorkspaceId !== activeWorkspace.id && destWs) {
+              toast.success(
+                `گروه «${draft.title}» در تب «${destWs.name}» ساخته شد.`
+              );
+            } else {
+              toast.success(`گروه «${draft.title}» ساخته شد.`);
+            }
           }
         }}
       />
@@ -676,13 +821,18 @@ export const BookmarksModuleView: React.FC<
         open={wsModalOpen}
         onClose={() => setWsModalOpen(false)}
         editingWorkspace={editingWs}
-        onSubmit={(draft) => {
+        currentIndex={editingWsIndex}
+        totalWorkspaces={data.workspaces.length}
+        onSubmit={(draft, targetIndex) => {
           if (editingWs) {
             updateWorkspace(editingWs.id, draft);
-            toast.success('فضای کاری به‌روزرسانی شد.');
+            if (targetIndex !== undefined && targetIndex !== editingWsIndex) {
+              moveWorkspaceToIndex(editingWs.id, targetIndex);
+            }
+            toast.success('تنظیمات تب ذخیره شد.');
           } else {
             addWorkspace(draft);
-            toast.success(`فضای کاری «${draft.name}» ساخته شد.`);
+            toast.success(`تب «${draft.name}» ساخته شد.`);
           }
         }}
       />

@@ -12,6 +12,9 @@ export function createDefaultBookmarksData(): BookmarksStoreData {
         id: 'ws-dev',
         name: 'کار و توسعه',
         icon: 'Code2',
+        columns: 2,
+        density: 'inherit',
+        domainSubtitle: 'inherit',
         groups: [
           {
             id: 'grp-dev-core',
@@ -133,6 +136,9 @@ export function createDefaultBookmarksData(): BookmarksStoreData {
         id: 'ws-daily',
         name: 'مالی و روزمره',
         icon: 'TrendingUp',
+        columns: 2,
+        density: 'inherit',
+        domainSubtitle: 'inherit',
         groups: [
           {
             id: 'grp-markets',
