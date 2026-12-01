@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import type { GitHubReleaseAsset } from './schema';
 
-const FALLBACK_VERSION = '1.2.0';
+const FALLBACK_VERSION = '1.3.0';
 
 /**
  * استخراج نسخه فعلی افزونه از مانیفست مرورگر

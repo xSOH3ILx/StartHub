@@ -1,6 +1,6 @@
 {
   "name": "starthub",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "StartHub — Modular Micro-Kernel Browser Startpage Extension (Phase 1: Bookmarks)",
   "private": true,
   "type": "module",
