@@ -11,13 +11,13 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-blue-600 text-white hover:bg-blue-500 border border-blue-500/40 shadow-sm shadow-blue-950/40',
+    'bg-accent text-white hover:bg-accent-hover border border-accent-border shadow-sm',
   secondary:
-    'bg-zinc-900/90 text-zinc-200 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700',
+    'bg-surface-subtle text-ink-secondary hover:bg-surface-hover hover:text-ink border border-border hover:border-border-strong',
   ghost:
-    'bg-transparent text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/80 border border-transparent',
+    'bg-transparent text-ink-muted hover:text-ink hover:bg-surface-subtle border border-transparent',
   danger:
-    'bg-red-500/15 text-red-300 hover:bg-red-500/25 border border-red-500/30',
+    'bg-danger-bg text-danger-ink hover:bg-danger-bg-hover border border-danger-border',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -37,7 +37,7 @@ export const Button: React.FC<ButtonProps> = ({
     <button
       type={type}
       className={cn(
-        'inline-flex items-center font-medium transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60',
+        'inline-flex items-center font-medium transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60',
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],
         className

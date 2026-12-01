@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { getLucideIcon } from '../../../shared/ui/IconMap';
 import { cn } from '../../../shared/utils/cn';
 import { generateMonogramColor, getInitials } from '../../../shared/utils/url';
@@ -15,29 +15,89 @@ interface SiteFaviconProps {
   size?: 'sm' | 'md';
 }
 
+interface FaviconImageBoxProps {
+  title: string;
+  url: string;
+  primarySrc: string;
+  fallbackSrc: string | null;
+  monogramBg: string;
+  boxClass: string;
+  imgClass: string;
+}
+
+const FaviconImageBox: React.FC<FaviconImageBoxProps> = ({
+  title,
+  primarySrc,
+  fallbackSrc,
+  monogramBg,
+  boxClass,
+  imgClass,
+}) => {
+  const [stage, setStage] = useState<'primary' | 'fallback' | 'monogram'>(
+    'primary'
+  );
+
+  const activeSrc =
+    stage === 'primary'
+      ? primarySrc
+      : stage === 'fallback'
+        ? fallbackSrc
+        : null;
+
+  if (!activeSrc) {
+    return (
+      <div
+        className={cn(
+          'flex shrink-0 items-center justify-center font-bold text-white shadow-inner select-none',
+          boxClass
+        )}
+        style={{ backgroundColor: monogramBg }}
+      >
+        {getInitials(title)}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={cn(
+        'flex shrink-0 items-center justify-center border border-border bg-surface-subtle overflow-hidden',
+        boxClass
+      )}
+    >
+      <img
+        src={activeSrc}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className={cn('object-contain', imgClass)}
+        onLoad={(e) => {
+          if (e.currentTarget.naturalWidth === 0) {
+            if (stage === 'primary' && fallbackSrc) {
+              setStage('fallback');
+            } else {
+              setStage('monogram');
+            }
+          }
+        }}
+        onError={() => {
+          if (stage === 'primary' && fallbackSrc) {
+            setStage('fallback');
+          } else {
+            setStage('monogram');
+          }
+        }}
+      />
+    </div>
+  );
+};
+
 export const SiteFavicon: React.FC<SiteFaviconProps> = ({
   title,
   url,
   icon,
   size = 'md',
 }) => {
-  const [imgStage, setImgStage] = useState<'primary' | 'fallback' | 'monogram'>(
-    'primary'
-  );
-
-  const iconKey =
-    icon.type === 'url'
-      ? `url:${icon.src}`
-      : icon.type === 'lucide'
-        ? `lucide:${icon.name}`
-        : icon.type === 'monogram'
-          ? `monogram:${icon.bgColor ?? ''}`
-          : 'auto';
-
-  useEffect(() => {
-    setImgStage('primary');
-  }, [url, iconKey]);
-
   const boxClass =
     size === 'sm' ? 'h-7 w-7 rounded-lg text-[11px]' : 'h-9 w-9 rounded-xl text-xs';
   const imgClass = size === 'sm' ? 'h-4 w-4' : 'h-5 w-5';
@@ -57,21 +117,13 @@ export const SiteFavicon: React.FC<SiteFaviconProps> = ({
     return { primarySrc: null, fallbackSrc: null };
   }, [icon, url]);
 
-  const advanceStage = () => {
-    if (imgStage === 'primary' && fallbackSrc) {
-      setImgStage('fallback');
-    } else {
-      setImgStage('monogram');
-    }
-  };
-
   // لایه ۱: آیکون Lucide سفارشی
   if (icon.type === 'lucide') {
     const IconComp = getLucideIcon(icon.name);
     return (
       <div
         className={cn(
-          'flex shrink-0 items-center justify-center border border-zinc-800 bg-zinc-900/90 text-zinc-200',
+          'flex shrink-0 items-center justify-center border border-border bg-surface-subtle text-ink-secondary',
           boxClass
         )}
       >
@@ -86,14 +138,7 @@ export const SiteFavicon: React.FC<SiteFaviconProps> = ({
       ? icon.bgColor
       : generateMonogramColor(title || url);
 
-  const activeSrc =
-    imgStage === 'primary'
-      ? primarySrc
-      : imgStage === 'fallback'
-        ? fallbackSrc
-        : null;
-
-  if (icon.type === 'monogram' || !activeSrc) {
+  if (icon.type === 'monogram' || !primarySrc) {
     return (
       <div
         className={cn(
@@ -107,27 +152,18 @@ export const SiteFavicon: React.FC<SiteFaviconProps> = ({
     );
   }
 
-  // لایه ۲: تصویر Favicon کش‌شده با Fallback خاموش به Monogram
+  const resetKey = `${url}|${primarySrc}`;
+
   return (
-    <div
-      className={cn(
-        'flex shrink-0 items-center justify-center border border-zinc-800/80 bg-zinc-900/80 overflow-hidden',
-        boxClass
-      )}
-    >
-      <img
-        src={activeSrc}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        className={cn('object-contain', imgClass)}
-        onLoad={(e) => {
-          if (e.currentTarget.naturalWidth === 0) {
-            advanceStage();
-          }
-        }}
-        onError={advanceStage}
-      />
-    </div>
+    <FaviconImageBox
+      key={resetKey}
+      title={title}
+      url={url}
+      primarySrc={primarySrc}
+      fallbackSrc={fallbackSrc}
+      monogramBg={monogramBg}
+      boxClass={boxClass}
+      imgClass={imgClass}
+    />
   );
 };

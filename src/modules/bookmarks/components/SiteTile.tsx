@@ -2,6 +2,7 @@ import React from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { ExternalLink, GripVertical, Pencil, Trash2 } from 'lucide-react';
+import { resolveOpenInNewTab, type LinkOpenBehavior } from '../../../core';
 import { cn } from '../../../shared/utils/cn';
 import { extractDomain } from '../../../shared/utils/url';
 import type { BookmarkItem } from '../schema';
@@ -11,6 +12,8 @@ interface SiteTileProps {
   item: BookmarkItem;
   groupId: string;
   showDomainSubtitle?: boolean;
+  denseMode?: boolean;
+  linkOpenBehavior?: LinkOpenBehavior;
   onEdit: (item: BookmarkItem, groupId: string) => void;
   onDelete: (item: BookmarkItem, groupId: string) => void;
   isOverlay?: boolean;
@@ -20,6 +23,8 @@ export const SiteTile: React.FC<SiteTileProps> = ({
   item,
   groupId,
   showDomainSubtitle = true,
+  denseMode = false,
+  linkOpenBehavior = 'site-default',
   onEdit,
   onDelete,
   isOverlay = false,
@@ -46,14 +51,20 @@ export const SiteTile: React.FC<SiteTileProps> = ({
     transition,
   };
 
+  const effectiveNewTab = resolveOpenInNewTab(
+    item.openInNewTab,
+    linkOpenBehavior
+  );
+
   return (
     <div
       ref={setNodeRef}
       style={style}
       className={cn(
-        'group relative flex items-center gap-2 rounded-xl border border-zinc-800/75 bg-zinc-900/45 p-2.5 transition-all duration-150 hover:border-zinc-700 hover:bg-zinc-900/90',
-        isDragging && 'opacity-35 ring-1 ring-blue-500/50',
-        isOverlay && 'border-blue-500/60 bg-zinc-900 shadow-2xl shadow-black/90'
+        'group relative flex items-center gap-2 rounded-xl border border-border bg-surface-subtle transition-all duration-150 hover:border-border-strong hover:bg-surface-hover',
+        denseMode ? 'p-2' : 'p-2.5',
+        isDragging && 'opacity-35 ring-1 ring-accent-border',
+        isOverlay && 'border-accent-border bg-surface-elevated shadow-2xl'
       )}
     >
       {/* Drag Handle — در موبایل و فوکوس کیبورد نیز در دسترس */}
@@ -63,7 +74,7 @@ export const SiteTile: React.FC<SiteTileProps> = ({
           {...attributes}
           {...listeners}
           aria-label="جابه‌جایی سایت"
-          className="flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded text-zinc-600 opacity-50 transition sm:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100 hover:text-zinc-300 active:cursor-grabbing"
+          className="touch-none flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded text-ink-faint opacity-60 transition sm:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100 hover:text-ink active:cursor-grabbing"
         >
           <GripVertical className="h-3.5 w-3.5" />
         </button>
@@ -72,35 +83,43 @@ export const SiteTile: React.FC<SiteTileProps> = ({
       {/* Main Clickable Link (1-click open) */}
       <a
         href={item.url}
-        target={item.openInNewTab ? '_blank' : '_self'}
-        rel={item.openInNewTab ? 'noopener noreferrer' : undefined}
+        target={effectiveNewTab ? '_blank' : '_self'}
+        rel={effectiveNewTab ? 'noopener noreferrer' : undefined}
         title={item.description ? `${item.title} — ${item.description}` : item.url}
-        className="flex min-w-0 flex-1 items-center gap-3 focus:outline-none"
+        className="flex min-w-0 flex-1 items-center gap-2.5 focus:outline-none"
       >
-        <SiteFavicon title={item.title} url={item.url} icon={item.icon} />
+        <SiteFavicon
+          title={item.title}
+          url={item.url}
+          icon={item.icon}
+          size={denseMode ? 'sm' : 'md'}
+        />
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="truncate text-sm font-medium text-zinc-100 group-hover:text-white">
+            <span
+              dir="auto"
+              className="truncate text-sm font-medium text-ink"
+            >
               {item.title}
             </span>
             {item.shortcut && (
               <kbd
                 dir="ltr"
-                className="shrink-0 rounded bg-zinc-800/90 px-1.5 py-0.5 text-[10px] font-mono text-zinc-400"
+                className="shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-mono text-ink-muted"
               >
                 {item.shortcut}
               </kbd>
             )}
-            {item.openInNewTab && (
-              <ExternalLink className="h-3 w-3 shrink-0 text-zinc-600" />
+            {effectiveNewTab && (
+              <ExternalLink className="h-3 w-3 shrink-0 text-ink-faint" />
             )}
           </div>
 
           {showDomainSubtitle && (
             <p
               dir="ltr"
-              className="mt-0.5 truncate text-right text-[11px] text-zinc-500"
+              className="mt-0.5 truncate text-right text-[11px] text-ink-muted"
             >
               {extractDomain(item.url)}
             </p>
@@ -110,7 +129,7 @@ export const SiteTile: React.FC<SiteTileProps> = ({
 
       {/* Hover / Focus / Touch Actions */}
       {!isOverlay && (
-        <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition sm:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100">
+        <div className="flex shrink-0 items-center gap-0.5 opacity-75 transition sm:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100">
           <button
             type="button"
             onClick={(e) => {
@@ -120,7 +139,7 @@ export const SiteTile: React.FC<SiteTileProps> = ({
             }}
             title="ویرایش"
             aria-label={`ویرایش ${item.title}`}
-            className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
+            className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface hover:text-ink cursor-pointer"
           >
             <Pencil className="h-3.5 w-3.5" />
           </button>
@@ -133,7 +152,7 @@ export const SiteTile: React.FC<SiteTileProps> = ({
             }}
             title="حذف"
             aria-label={`حذف ${item.title}`}
-            className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
+            className="rounded-lg p-1.5 text-ink-muted transition hover:bg-danger-bg-hover hover:text-danger-ink cursor-pointer"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>

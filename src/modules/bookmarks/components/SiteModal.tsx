@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
+import { useAppSettingsStore } from '../../../core';
 import { Button } from '../../../shared/ui/Button';
 import { AVAILABLE_ICON_NAMES, getLucideIcon } from '../../../shared/ui/IconMap';
 import { Input } from '../../../shared/ui/Input';
@@ -36,6 +37,11 @@ export const SiteModal: React.FC<SiteModalProps> = ({
   editingItem,
   onSubmit,
 }) => {
+  const groupSelectId = useId();
+  const linkOpenBehavior = useAppSettingsStore(
+    (s) => s.settings.linkOpenBehavior
+  );
+
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
   const [groupId, setGroupId] = useState(initialGroupId);
@@ -52,7 +58,6 @@ export const SiteModal: React.FC<SiteModalProps> = ({
 
   const editingItemId = editingItem?.id ?? null;
 
-  // مقداردهی فرم فقط هنگام باز شدن مودال یا تغییر آیتم هدف — جلوگیری از ریست شدن هنگام همگام‌سازی تب دیگر
   useEffect(() => {
     if (!open) return;
     setError('');
@@ -163,13 +168,17 @@ export const SiteModal: React.FC<SiteModalProps> = ({
           />
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-zinc-300">
+            <label
+              htmlFor={groupSelectId}
+              className="block text-xs font-medium text-ink-secondary"
+            >
               گروه
             </label>
             <select
+              id={groupSelectId}
               value={groupId}
               onChange={(e) => setGroupId(e.target.value)}
-              className="h-[38px] w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-blue-500/70 focus:outline-none"
+              className="h-[38px] w-full rounded-xl border border-border bg-surface px-3 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
             >
               {groups.map((grp) => (
                 <option key={grp.id} value={grp.id}>
@@ -214,8 +223,8 @@ export const SiteModal: React.FC<SiteModalProps> = ({
         />
 
         {/* Icon Mode Selector */}
-        <div className="space-y-2 rounded-xl border border-zinc-800/80 bg-zinc-900/30 p-3">
-          <span className="block text-xs font-medium text-zinc-300">
+        <div className="space-y-2 rounded-xl border border-border bg-surface-subtle/60 p-3">
+          <span className="block text-xs font-medium text-ink-secondary">
             حالت آیکون
           </span>
           <div className="grid grid-cols-4 gap-1.5">
@@ -234,8 +243,8 @@ export const SiteModal: React.FC<SiteModalProps> = ({
                 className={cn(
                   'rounded-lg border py-1.5 text-xs font-medium transition cursor-pointer',
                   iconType === mode
-                    ? 'border-blue-500/50 bg-blue-500/15 text-blue-200'
-                    : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                    ? 'border-accent-border bg-accent-soft text-accent-ink'
+                    : 'border-border bg-surface text-ink-muted hover:text-ink'
                 )}
               >
                 {label}
@@ -265,8 +274,8 @@ export const SiteModal: React.FC<SiteModalProps> = ({
                     className={cn(
                       'flex h-9 items-center justify-center rounded-lg border transition cursor-pointer',
                       lucideName === name
-                        ? 'border-blue-500 bg-blue-500/20 text-blue-200'
-                        : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-100'
+                        ? 'border-accent-border bg-accent-soft text-accent-ink'
+                        : 'border-border bg-surface text-ink-muted hover:text-ink'
                     )}
                   >
                     <IconComp className="h-4 w-4" />
@@ -287,7 +296,7 @@ export const SiteModal: React.FC<SiteModalProps> = ({
                   className={cn(
                     'h-7 w-7 rounded-full transition cursor-pointer',
                     monogramColor === hex &&
-                      'ring-2 ring-white ring-offset-2 ring-offset-zinc-950'
+                      'ring-2 ring-ink ring-offset-2 ring-offset-surface-elevated'
                   )}
                   style={{ backgroundColor: hex }}
                 />
@@ -296,18 +305,29 @@ export const SiteModal: React.FC<SiteModalProps> = ({
           )}
         </div>
 
-        <label className="flex items-center gap-2.5 text-xs text-zinc-300 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={openInNewTab}
-            onChange={(e) => setOpenInNewTab(e.target.checked)}
-            className="h-4 w-4 rounded border-zinc-700 bg-zinc-900 accent-blue-600"
-          />
-          باز شدن سایت در تب جدید (به جای همین تب)
-        </label>
+        <div className="space-y-1">
+          <label className="flex items-center gap-2.5 text-xs text-ink-secondary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={openInNewTab}
+              onChange={(e) => setOpenInNewTab(e.target.checked)}
+              className="h-4 w-4 rounded border-border-strong bg-surface accent-accent"
+            />
+            باز شدن سایت در تب جدید (به جای همین تب)
+          </label>
+          {linkOpenBehavior !== 'site-default' && (
+            <p className="text-[11px] text-ink-muted pr-6">
+              توجه: تنظیم عمومی برنامه الان روی «
+              {linkOpenBehavior === 'always-new-tab'
+                ? 'همیشه در تب جدید'
+                : 'همیشه در همین تب'}
+              » است و اولویت دارد.
+            </p>
+          )}
+        </div>
 
         {error && (
-          <p className="rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-2 text-xs text-red-300">
+          <p className="rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-xs text-danger-ink">
             {error}
           </p>
         )}

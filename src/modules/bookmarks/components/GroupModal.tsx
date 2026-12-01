@@ -82,7 +82,7 @@ export const GroupModal: React.FC<GroupModalProps> = ({
         />
 
         <div className="space-y-1.5">
-          <span className="block text-xs font-medium text-zinc-300">
+          <span className="block text-xs font-medium text-ink-secondary">
             تعداد ستون سایت‌ها داخل کارت
           </span>
           <div className="grid grid-cols-4 gap-2">
@@ -94,21 +94,21 @@ export const GroupModal: React.FC<GroupModalProps> = ({
                 className={cn(
                   'rounded-xl border py-2 text-xs font-medium transition cursor-pointer',
                   columns === col
-                    ? 'border-blue-500/60 bg-blue-500/15 text-blue-200'
-                    : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                    ? 'border-accent-border bg-accent-soft text-accent-ink'
+                    : 'border-border bg-surface text-ink-muted hover:text-ink'
                 )}
               >
                 {col} ستون
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-[11px] text-ink-muted">
             گروه‌های ۳ و ۴ ستونه به صورت تمام‌عرض در صفحه نمایش داده می‌شوند.
           </p>
         </div>
 
         <div className="space-y-1.5">
-          <span className="block text-xs font-medium text-zinc-300">
+          <span className="block text-xs font-medium text-ink-secondary">
             رنگ نشانگر گروه
           </span>
           <div className="flex flex-wrap gap-2.5">
@@ -121,7 +121,7 @@ export const GroupModal: React.FC<GroupModalProps> = ({
                 className={cn(
                   'h-7 w-7 rounded-full transition cursor-pointer',
                   accentColor === hex &&
-                    'ring-2 ring-white ring-offset-2 ring-offset-zinc-950'
+                    'ring-2 ring-ink ring-offset-2 ring-offset-surface-elevated'
                 )}
                 style={{ backgroundColor: hex }}
               />

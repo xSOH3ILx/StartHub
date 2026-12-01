@@ -14,6 +14,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
+import type { LinkOpenBehavior } from '../../../core';
 import { cn } from '../../../shared/utils/cn';
 import type { BookmarkGroup, BookmarkItem } from '../schema';
 import { SiteTile } from './SiteTile';
@@ -28,6 +29,8 @@ const GRID_COLS_CLASS: Record<number, string> = {
 interface GroupCardProps {
   group: BookmarkGroup;
   showDomainSubtitle?: boolean;
+  denseMode?: boolean;
+  linkOpenBehavior?: LinkOpenBehavior;
   isOverlay?: boolean;
   onToggleCollapse: (groupId: string) => void;
   onAddSite: (groupId: string) => void;
@@ -40,6 +43,8 @@ interface GroupCardProps {
 export const GroupCard: React.FC<GroupCardProps> = ({
   group,
   showDomainSubtitle = true,
+  denseMode = false,
+  linkOpenBehavior = 'site-default',
   isOverlay = false,
   onToggleCollapse,
   onAddSite,
@@ -77,6 +82,7 @@ export const GroupCard: React.FC<GroupCardProps> = ({
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
+    boxShadow: isOverlay ? 'var(--shadow-elevated)' : 'var(--shadow-card)',
   };
 
   const itemSortableIds = group.items.map((item) => `item:${item.id}`);
@@ -84,24 +90,49 @@ export const GroupCard: React.FC<GroupCardProps> = ({
   // گروه‌های ۳ و ۴ ستونه در چیدمان Bento تمام عرض می‌شوند تا سایت‌ها فشرده نشوند
   const spanFullWidth = group.columns >= 3;
 
+  const itemsGrid = (
+    <div
+      className={cn(
+        'grid',
+        denseMode ? 'gap-1.5' : 'gap-2',
+        GRID_COLS_CLASS[group.columns] ?? GRID_COLS_CLASS[2]
+      )}
+    >
+      {group.items.map((item) => (
+        <SiteTile
+          key={item.id}
+          item={item}
+          groupId={group.id}
+          showDomainSubtitle={showDomainSubtitle}
+          denseMode={denseMode}
+          linkOpenBehavior={linkOpenBehavior}
+          onEdit={onEditSite}
+          onDelete={onDeleteSite}
+          isOverlay={isOverlay}
+        />
+      ))}
+    </div>
+  );
+
   return (
     <section
       ref={setSortableRef}
       style={style}
       className={cn(
-        'flex flex-col rounded-2xl border border-zinc-800/80 bg-zinc-950/80 p-4 backdrop-blur-md transition-all',
+        'flex flex-col rounded-2xl border border-border bg-surface backdrop-blur-md transition-all',
+        denseMode ? 'p-3' : 'p-4',
         spanFullWidth && 'lg:col-span-2',
-        isDragging && 'opacity-35 ring-2 ring-blue-500/50',
-        isOverlay && 'border-blue-500/60 bg-zinc-950 shadow-2xl shadow-black/90',
-        isOver && 'border-blue-500/60 bg-blue-950/15'
+        isDragging && 'opacity-35 ring-2 ring-accent-border',
+        isOverlay && 'border-accent-border bg-surface-elevated',
+        isOver && 'border-accent-border bg-accent-soft'
       )}
     >
-      {/* Group Header (وقتی گروه جمع شده باشد، رها کردن سایت روی آن هم پشتیبانی می‌شود) */}
+      {/* Group Header */}
       <div
         ref={group.collapsed ? setDropRef : undefined}
         className={cn(
           'flex items-center justify-between gap-2',
-          !group.collapsed && 'mb-3'
+          !group.collapsed && (denseMode ? 'mb-2.5' : 'mb-3')
         )}
       >
         <div className="flex min-w-0 items-center gap-2">
@@ -111,7 +142,7 @@ export const GroupCard: React.FC<GroupCardProps> = ({
               {...attributes}
               {...listeners}
               aria-label="جابه‌جایی گروه"
-              className="cursor-grab rounded p-1 text-zinc-600 transition hover:bg-zinc-900 hover:text-zinc-300 active:cursor-grabbing"
+              className="touch-none cursor-grab rounded p-1 text-ink-faint transition hover:bg-surface-subtle hover:text-ink active:cursor-grabbing"
             >
               <GripHorizontal className="h-4 w-4" />
             </button>
@@ -127,16 +158,16 @@ export const GroupCard: React.FC<GroupCardProps> = ({
             onClick={() => onToggleCollapse(group.id)}
             className="flex min-w-0 items-center gap-1.5 text-right cursor-pointer focus:outline-none"
           >
-            <h2 className="truncate text-sm font-semibold text-zinc-100">
+            <h2 className="truncate text-sm font-semibold text-ink">
               {group.title}
             </h2>
-            <span className="rounded-md bg-zinc-900 px-1.5 py-0.5 text-[10px] font-mono text-zinc-500">
+            <span className="rounded-md bg-surface-subtle px-1.5 py-0.5 text-[10px] font-mono text-ink-muted">
               {group.items.length}
             </span>
             {group.collapsed ? (
-              <ChevronLeft className="h-3.5 w-3.5 text-zinc-500" />
+              <ChevronLeft className="h-3.5 w-3.5 text-ink-muted" />
             ) : (
-              <ChevronDown className="h-3.5 w-3.5 text-zinc-500" />
+              <ChevronDown className="h-3.5 w-3.5 text-ink-muted" />
             )}
           </button>
         </div>
@@ -148,7 +179,8 @@ export const GroupCard: React.FC<GroupCardProps> = ({
               type="button"
               onClick={() => onAddSite(group.id)}
               title="افزودن سایت به این گروه"
-              className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-900 hover:text-blue-400 cursor-pointer"
+              aria-label={`افزودن سایت به ${group.title}`}
+              className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-subtle hover:text-accent-ink-muted cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -156,7 +188,8 @@ export const GroupCard: React.FC<GroupCardProps> = ({
               type="button"
               onClick={() => onEditGroup(group)}
               title="ویرایش گروه"
-              className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-900 hover:text-zinc-100 cursor-pointer"
+              aria-label={`ویرایش ${group.title}`}
+              className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-subtle hover:text-ink cursor-pointer"
             >
               <Pencil className="h-3.5 w-3.5" />
             </button>
@@ -164,7 +197,8 @@ export const GroupCard: React.FC<GroupCardProps> = ({
               type="button"
               onClick={() => onDeleteGroup(group)}
               title="حذف گروه"
-              className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
+              aria-label={`حذف ${group.title}`}
+              className="rounded-lg p-1.5 text-ink-muted transition hover:bg-danger-bg-hover hover:text-danger-ink cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -179,34 +213,19 @@ export const GroupCard: React.FC<GroupCardProps> = ({
             <button
               type="button"
               onClick={() => onAddSite(group.id)}
-              className="flex h-16 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-800 text-xs text-zinc-500 transition hover:border-zinc-700 hover:bg-zinc-900/40 hover:text-zinc-300 cursor-pointer"
+              className="flex h-16 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border text-xs text-ink-muted transition hover:border-border-strong hover:bg-surface-subtle hover:text-ink cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               سایتی اضافه کنید یا اینجا بکشید
             </button>
+          ) : isOverlay ? (
+            itemsGrid
           ) : (
             <SortableContext
               items={itemSortableIds}
               strategy={rectSortingStrategy}
             >
-              <div
-                className={cn(
-                  'grid gap-2',
-                  GRID_COLS_CLASS[group.columns] ?? GRID_COLS_CLASS[2]
-                )}
-              >
-                {group.items.map((item) => (
-                  <SiteTile
-                    key={item.id}
-                    item={item}
-                    groupId={group.id}
-                    showDomainSubtitle={showDomainSubtitle}
-                    onEdit={onEditSite}
-                    onDelete={onDeleteSite}
-                    isOverlay={isOverlay}
-                  />
-                ))}
-              </div>
+              {itemsGrid}
             </SortableContext>
           )}
         </div>

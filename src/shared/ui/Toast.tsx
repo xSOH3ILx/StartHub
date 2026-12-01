@@ -47,29 +47,31 @@ export const ToastContainer: React.FC = () => {
         <div
           key={item.id}
           className={cn(
-            'flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-xl backdrop-blur-xl',
+            'flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium backdrop-blur-xl',
             item.tone === 'success' &&
-              'border-emerald-500/30 bg-emerald-950/80 text-emerald-100',
+              'border-success-border bg-success-bg text-success-ink',
             item.tone === 'error' &&
-              'border-red-500/30 bg-red-950/80 text-red-100',
+              'border-danger-border bg-danger-bg text-danger-ink',
             item.tone === 'info' &&
-              'border-zinc-700/70 bg-zinc-900/90 text-zinc-100'
+              'border-info-border bg-info-bg text-info-ink'
           )}
+          style={{ boxShadow: 'var(--shadow-elevated)' }}
         >
           {item.tone === 'success' && (
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-success-icon" />
           )}
           {item.tone === 'error' && (
-            <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
+            <AlertCircle className="h-4 w-4 shrink-0 text-danger-icon" />
           )}
           {item.tone === 'info' && (
-            <Info className="h-4 w-4 shrink-0 text-blue-400" />
+            <Info className="h-4 w-4 shrink-0 text-info-icon" />
           )}
           <span className="flex-1 leading-relaxed">{item.message}</span>
           <button
             type="button"
             onClick={() => dismiss(item.id)}
-            className="text-zinc-400 hover:text-zinc-100 cursor-pointer"
+            aria-label="بستن اعلان"
+            className="opacity-70 transition hover:opacity-100 cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>

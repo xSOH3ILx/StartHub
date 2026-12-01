@@ -24,7 +24,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   return (
     <nav
       aria-label="فضاهای کاری"
-      className="flex flex-wrap items-center gap-2 border-b border-zinc-900 pb-3"
+      className="flex flex-wrap items-center gap-2 border-b border-border pb-3"
     >
       {workspaces.map((ws) => {
         const Icon = getLucideIcon(ws.icon);
@@ -37,8 +37,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             className={cn(
               'group relative inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition-all',
               isActive
-                ? 'border-blue-500/40 bg-blue-500/12 text-blue-100 shadow-sm shadow-blue-950/30'
-                : 'border-zinc-800/80 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                ? 'border-accent-border bg-accent-soft text-accent-ink shadow-sm'
+                : 'border-border bg-surface text-ink-muted hover:border-border-strong hover:text-ink'
             )}
           >
             <button
@@ -49,7 +49,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               <Icon
                 className={cn(
                   'h-3.5 w-3.5',
-                  isActive ? 'text-blue-400' : 'text-zinc-500'
+                  isActive ? 'text-accent-ink-muted' : 'text-ink-faint'
                 )}
               />
               <span>{ws.name}</span>
@@ -57,8 +57,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 className={cn(
                   'rounded-md px-1.5 py-0.5 text-[10px] font-mono',
                   isActive
-                    ? 'bg-blue-500/20 text-blue-200'
-                    : 'bg-zinc-900 text-zinc-500'
+                    ? 'bg-accent-soft text-accent-ink'
+                    : 'bg-surface-subtle text-ink-muted'
                 )}
               >
                 {totalSites}
@@ -67,12 +67,13 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
 
             {/* دکمه‌های ویرایش و حذف روی فضای کاری فعال */}
             {isActive && (
-              <div className="mr-1 flex items-center gap-0.5 border-r border-blue-500/20 pr-1.5">
+              <div className="mr-1 flex items-center gap-0.5 border-r border-accent-border pr-1.5">
                 <button
                   type="button"
                   onClick={() => onEdit(ws)}
                   title="ویرایش فضای کاری"
-                  className="rounded p-0.5 text-blue-300/70 transition hover:bg-blue-500/20 hover:text-blue-100 cursor-pointer"
+                  aria-label={`ویرایش ${ws.name}`}
+                  className="rounded p-0.5 text-accent-ink-muted transition hover:bg-accent-soft hover:text-accent-ink cursor-pointer"
                 >
                   <Pencil className="h-3 w-3" />
                 </button>
@@ -81,7 +82,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     type="button"
                     onClick={() => onDelete(ws)}
                     title="حذف فضای کاری"
-                    className="rounded p-0.5 text-blue-300/70 transition hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
+                    aria-label={`حذف ${ws.name}`}
+                    className="rounded p-0.5 text-accent-ink-muted transition hover:bg-danger-bg-hover hover:text-danger-ink cursor-pointer"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>
@@ -96,7 +98,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         type="button"
         onClick={onAdd}
         title="افزودن فضای کاری جدید"
-        className="inline-flex h-8 items-center gap-1 rounded-xl border border-dashed border-zinc-800 px-2.5 text-xs text-zinc-500 transition hover:border-zinc-600 hover:bg-zinc-900/60 hover:text-zinc-200 cursor-pointer"
+        className="inline-flex h-8 items-center gap-1 rounded-xl border border-dashed border-border px-2.5 text-xs text-ink-muted transition hover:border-border-strong hover:bg-surface-subtle hover:text-ink cursor-pointer"
       >
         <Plus className="h-3.5 w-3.5" />
         <span>فضای جدید</span>

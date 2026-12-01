@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   closestCorners,
   DndContext,
@@ -18,7 +18,11 @@ import {
   sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable';
 import { ExternalLink, FolderPlus, SearchX } from 'lucide-react';
-import type { ModuleComponentProps } from '../../../core/contracts/module';
+import {
+  resolveOpenInNewTab,
+  useAppSettingsStore,
+  type ModuleComponentProps,
+} from '../../../core';
 import { Button } from '../../../shared/ui/Button';
 import { ConfirmModal } from '../../../shared/ui/ConfirmModal';
 import { toast } from '../../../shared/ui/Toast';
@@ -59,6 +63,15 @@ type ActiveDragPayload =
   | { type: 'group'; group: BookmarkGroup }
   | null;
 
+function normalizeSearchText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/\u200c/g, ' ')
+    .trim();
+}
+
 export const BookmarksModuleView: React.FC<
   ModuleComponentProps<BookmarksModuleConfig>
 > = ({ context, config }) => {
@@ -85,6 +98,10 @@ export const BookmarksModuleView: React.FC<
     resetToDefaults,
   } = useBookmarksStore();
 
+  const { settings } = useAppSettingsStore();
+  const effectiveShowDomain = settings.showDomainSubtitle ?? config.showDomainSubtitle;
+  const effectiveDenseMode = settings.denseMode ?? config.denseMode;
+
   // Modal States
   const [siteModalOpen, setSiteModalOpen] = useState(false);
   const [siteModalGroupId, setSiteModalGroupId] = useState('');
@@ -104,6 +121,7 @@ export const BookmarksModuleView: React.FC<
 
   // Search keyboard selection index
   const [selectedSearchIdx, setSelectedSearchIdx] = useState(0);
+  const searchResultRefs = useRef<Array<HTMLAnchorElement | null>>([]);
 
   // Active drag state for DragOverlay (both item & group)
   const [activeDrag, setActiveDrag] = useState<ActiveDragPayload>(null);
@@ -130,9 +148,7 @@ export const BookmarksModuleView: React.FC<
   );
 
   /**
-   * الگوریتم Collision آگاه از نوع (Type-Aware):
-   * - هنگام کشیدن Group، فقط سایر Groupها هدف قرار می‌گیرند (آیتم‌های داخلی تکان نمی‌خورند)
-   * - هنگام کشیدن Site، ابتدا آیتم‌ها و سپس Dropzone گروه‌ها بررسی می‌شوند
+   * الگوریتم Collision آگاه از نوع (Type-Aware)
    */
   const collisionDetection = useCallback<CollisionDetection>((args) => {
     const activeType = args.active.data.current?.type;
@@ -151,16 +167,17 @@ export const BookmarksModuleView: React.FC<
           c.data.current?.type === 'group-dropzone'
       );
 
-      // اولویت با قرارگیری دقیق اشاره‌گر روی آیتم یا Dropzone
       const pointerHits = pointerWithin({
         ...args,
         droppableContainers: itemAndDropzoneContainers,
       });
 
       if (pointerHits.length > 0) {
-        // اگر اشاره‌گر همزمان روی یک آیتم و Dropzone گروهش باشد، آیتم اولویت دارد
+        const containerTypeById = new Map(
+          itemAndDropzoneContainers.map((c) => [c.id, c.data.current?.type])
+        );
         const itemHit = pointerHits.find(
-          (hit) => hit.data?.droppableContainer?.data.current?.type === 'item'
+          (hit) => containerTypeById.get(hit.id) === 'item'
         );
         return itemHit ? [itemHit] : [pointerHits[0]];
       }
@@ -181,9 +198,9 @@ export const BookmarksModuleView: React.FC<
     [data.workspaces, data.activeWorkspaceId]
   );
 
-  // جستجوی آنی سراسری بین تمام فضاهای کاری (با اولویت کد میانبر دقیق)
+  // جستجوی آنی سراسری بین تمام فضاهای کاری (با اولویت مطلق کد میانبر دقیق)
   const searchResults = useMemo<SearchResultEntry[]>(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeSearchText(searchQuery);
     if (!q) return [];
 
     const results: SearchResultEntry[] = [];
@@ -191,14 +208,18 @@ export const BookmarksModuleView: React.FC<
       for (const grp of ws.groups) {
         for (const item of grp.items) {
           let score = 0;
-          const shortcut = item.shortcut?.toLowerCase() ?? '';
-          const title = item.title.toLowerCase();
+          const shortcut = item.shortcut
+            ? normalizeSearchText(item.shortcut)
+            : '';
+          const title = normalizeSearchText(item.title);
           const url = item.url.toLowerCase();
-          const desc = item.description?.toLowerCase() ?? '';
-          const tags = item.tags.map((t) => t.toLowerCase());
+          const desc = item.description
+            ? normalizeSearchText(item.description)
+            : '';
+          const tags = item.tags.map((t) => normalizeSearchText(t));
 
-          if (shortcut === q) score += 100;
-          else if (shortcut.startsWith(q)) score += 60;
+          if (shortcut === q) score += 1000;
+          else if (shortcut.startsWith(q)) score += 120;
 
           if (title.startsWith(q)) score += 50;
           else if (title.includes(q)) score += 30;
@@ -227,6 +248,12 @@ export const BookmarksModuleView: React.FC<
     setSelectedSearchIdx(0);
   }, [searchQuery]);
 
+  // اسکرول خودکار نتیجه انتخاب‌شده با کیبورد به داخل دید
+  useEffect(() => {
+    const el = searchResultRefs.current[selectedSearchIdx];
+    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [selectedSearchIdx]);
+
   const handleNavigateSearchResults = (direction: 'up' | 'down') => {
     if (searchResults.length === 0) return;
     setSelectedSearchIdx((prev) => {
@@ -241,8 +268,17 @@ export const BookmarksModuleView: React.FC<
     const selected =
       searchResults[selectedSearchIdx]?.item ?? searchResults[0]?.item;
     if (!selected) return;
-    if (selected.openInNewTab) {
+
+    const openNewTab = resolveOpenInNewTab(
+      selected.openInNewTab,
+      settings.linkOpenBehavior
+    );
+
+    if (openNewTab) {
       window.open(selected.url, '_blank', 'noopener,noreferrer');
+      if (settings.clearSearchOnOpen) {
+        setSearchQuery('');
+      }
     } else {
       window.location.href = selected.url;
     }
@@ -372,6 +408,7 @@ export const BookmarksModuleView: React.FC<
       {/* Top Search & Action Bar */}
       <CommandBar
         query={searchQuery}
+        autoFocusSearch={settings.autoFocusSearch}
         onQueryChange={setSearchQuery}
         onEnterSubmit={handleOpenSelectedSearchResult}
         onNavigateResults={handleNavigateSearchResults}
@@ -381,6 +418,9 @@ export const BookmarksModuleView: React.FC<
           setGroupModalOpen(true);
         }}
         onOpenBackup={() => setBackupModalOpen(true)}
+        onOpenSettings={() =>
+          context.eventBus.emit('settings:open-requested', undefined)
+        }
         eventBus={context.eventBus}
       />
 
@@ -405,18 +445,18 @@ export const BookmarksModuleView: React.FC<
       {/* Search Results View OR Bento Grid View */}
       {isSearching ? (
         <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
             <span>
               {searchResults.length} نتیجه برای «{searchQuery}»
             </span>
             {searchResults.length > 0 && (
               <span>
                 با کلیدهای{' '}
-                <kbd className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-zinc-300">
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-ink-secondary">
                   ↑↓
                 </kbd>{' '}
                 انتخاب و با{' '}
-                <kbd className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-zinc-300">
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-ink-secondary">
                   Enter
                 </kbd>{' '}
                 باز کنید
@@ -425,67 +465,86 @@ export const BookmarksModuleView: React.FC<
           </div>
 
           {searchResults.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-900 bg-zinc-950/60 py-14 text-center">
-              <SearchX className="h-8 w-8 text-zinc-600" />
-              <p className="mt-3 text-sm text-zinc-400">
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-border bg-surface py-14 text-center">
+              <SearchX className="h-8 w-8 text-ink-faint" />
+              <p className="mt-3 text-sm text-ink-muted">
                 هیچ سایتی مطابق با جستجوی شما پیدا نشد.
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {searchResults.map(({ item, groupTitle, workspaceName }, idx) => (
-                <a
-                  key={item.id}
-                  href={item.url}
-                  target={item.openInNewTab ? '_blank' : '_self'}
-                  rel={item.openInNewTab ? 'noopener noreferrer' : undefined}
-                  onMouseEnter={() => setSelectedSearchIdx(idx)}
-                  className={
-                    idx === selectedSearchIdx
-                      ? 'flex items-center gap-3 rounded-xl border border-blue-500/60 bg-blue-950/25 p-3 ring-1 ring-blue-500/30 transition'
-                      : 'flex items-center gap-3 rounded-xl border border-zinc-800/80 bg-zinc-950/80 p-3 transition hover:border-zinc-700 hover:bg-zinc-900/80'
-                  }
-                >
-                  <SiteFavicon
-                    title={item.title}
-                    url={item.url}
-                    icon={item.icon}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-medium text-zinc-100">
-                        {item.title}
-                      </span>
-                      {item.shortcut && (
-                        <kbd
-                          dir="ltr"
-                          className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-mono text-zinc-300"
+              {searchResults.map(({ item, groupTitle, workspaceName }, idx) => {
+                const effectiveNewTab = resolveOpenInNewTab(
+                  item.openInNewTab,
+                  settings.linkOpenBehavior
+                );
+
+                return (
+                  <a
+                    key={item.id}
+                    ref={(el) => {
+                      searchResultRefs.current[idx] = el;
+                    }}
+                    href={item.url}
+                    target={effectiveNewTab ? '_blank' : '_self'}
+                    rel={effectiveNewTab ? 'noopener noreferrer' : undefined}
+                    onMouseEnter={() => setSelectedSearchIdx(idx)}
+                    onClick={() => {
+                      if (effectiveNewTab && settings.clearSearchOnOpen) {
+                        setSearchQuery('');
+                      }
+                    }}
+                    className={
+                      idx === selectedSearchIdx
+                        ? 'flex items-center gap-3 rounded-xl border border-accent-border bg-accent-soft p-3 ring-1 ring-accent-border transition'
+                        : 'flex items-center gap-3 rounded-xl border border-border bg-surface p-3 transition hover:border-border-strong hover:bg-surface-hover'
+                    }
+                    style={{ boxShadow: 'var(--shadow-card)' }}
+                  >
+                    <SiteFavicon
+                      title={item.title}
+                      url={item.url}
+                      icon={item.icon}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          dir="auto"
+                          className="truncate text-sm font-medium text-ink"
                         >
-                          {item.shortcut}
-                        </kbd>
-                      )}
-                      {item.openInNewTab && (
-                        <ExternalLink className="h-3 w-3 text-zinc-500" />
-                      )}
+                          {item.title}
+                        </span>
+                        {item.shortcut && (
+                          <kbd
+                            dir="ltr"
+                            className="rounded border border-border bg-surface-subtle px-1.5 py-0.5 text-[10px] font-mono text-ink-secondary"
+                          >
+                            {item.shortcut}
+                          </kbd>
+                        )}
+                        {effectiveNewTab && (
+                          <ExternalLink className="h-3 w-3 shrink-0 text-ink-faint" />
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-ink-muted">
+                        <span className="truncate">
+                          {workspaceName} / {groupTitle}
+                        </span>
+                        <span>•</span>
+                        <span dir="ltr" className="truncate">
+                          {extractDomain(item.url)}
+                        </span>
+                      </div>
                     </div>
-                    <div className="mt-0.5 flex items-center gap-2 text-[11px] text-zinc-500">
-                      <span className="truncate">
-                        {workspaceName} / {groupTitle}
-                      </span>
-                      <span>•</span>
-                      <span dir="ltr" className="truncate">
-                        {extractDomain(item.url)}
-                      </span>
-                    </div>
-                  </div>
-                </a>
-              ))}
+                  </a>
+                );
+              })}
             </div>
           )}
         </section>
       ) : activeWorkspace.groups.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-800 bg-zinc-950/50 py-16 text-center">
-          <p className="text-sm text-zinc-400">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-surface py-16 text-center">
+          <p className="text-sm text-ink-muted">
             هنوز هیچ گروهی در فضای «{activeWorkspace.name}» ندارید.
           </p>
           <Button
@@ -513,12 +572,20 @@ export const BookmarksModuleView: React.FC<
             items={groupSortableIds}
             strategy={rectSortingStrategy}
           >
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div
+              className={
+                effectiveDenseMode
+                  ? 'grid grid-cols-1 gap-3 lg:grid-cols-2'
+                  : 'grid grid-cols-1 gap-4 lg:grid-cols-2'
+              }
+            >
               {activeWorkspace.groups.map((group) => (
                 <GroupCard
                   key={group.id}
                   group={group}
-                  showDomainSubtitle={config.showDomainSubtitle}
+                  showDomainSubtitle={effectiveShowDomain}
+                  denseMode={effectiveDenseMode}
+                  linkOpenBehavior={settings.linkOpenBehavior}
                   onToggleCollapse={(gid) =>
                     toggleGroupCollapse(activeWorkspace.id, gid)
                   }
@@ -540,7 +607,9 @@ export const BookmarksModuleView: React.FC<
               <SiteTile
                 item={activeDrag.item}
                 groupId={activeDrag.groupId}
-                showDomainSubtitle={config.showDomainSubtitle}
+                showDomainSubtitle={effectiveShowDomain}
+                denseMode={effectiveDenseMode}
+                linkOpenBehavior={settings.linkOpenBehavior}
                 onEdit={() => {}}
                 onDelete={() => {}}
                 isOverlay
@@ -548,7 +617,9 @@ export const BookmarksModuleView: React.FC<
             ) : activeDrag?.type === 'group' ? (
               <GroupCard
                 group={activeDrag.group}
-                showDomainSubtitle={config.showDomainSubtitle}
+                showDomainSubtitle={effectiveShowDomain}
+                denseMode={effectiveDenseMode}
+                linkOpenBehavior={settings.linkOpenBehavior}
                 isOverlay
                 onToggleCollapse={() => {}}
                 onAddSite={() => {}}

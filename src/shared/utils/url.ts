@@ -97,14 +97,14 @@ export function getInitials(title: string): string {
 
 const MONOGRAM_PALETTE = [
   '#2563eb',
-  '#0284c7',
-  '#0d9488',
-  '#059669',
+  '#0369a1',
+  '#0f766e',
+  '#047857',
   '#4f46e5',
   '#7c3aed',
-  '#c026d3',
+  '#a21caf',
   '#e11d48',
-  '#d97706',
+  '#b45309',
   '#475569',
 ];
 

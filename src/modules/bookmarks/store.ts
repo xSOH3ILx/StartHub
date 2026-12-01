@@ -452,14 +452,22 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
           if (ws.id !== workspaceId) return ws;
 
           if (sourceGroupId === targetGroupId) {
-            if (!overItemId || activeItemId === overItemId) return ws;
+            if (activeItemId === overItemId) return ws;
             return {
               ...ws,
               groups: ws.groups.map((grp) => {
                 if (grp.id !== sourceGroupId) return grp;
                 const oldIndex = grp.items.findIndex((i) => i.id === activeItemId);
+                if (oldIndex === -1) return grp;
+                if (!overItemId) {
+                  if (oldIndex === grp.items.length - 1) return grp;
+                  return {
+                    ...grp,
+                    items: arrayMove(grp.items, oldIndex, grp.items.length - 1),
+                  };
+                }
                 const newIndex = grp.items.findIndex((i) => i.id === overItemId);
-                if (oldIndex === -1 || newIndex === -1) return grp;
+                if (newIndex === -1) return grp;
                 return { ...grp, items: arrayMove(grp.items, oldIndex, newIndex) };
               }),
             };

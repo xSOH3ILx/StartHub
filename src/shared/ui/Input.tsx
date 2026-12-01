@@ -17,7 +17,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="block text-xs font-medium text-zinc-300"
+            className="block text-xs font-medium text-ink-secondary"
           >
             {label}
           </label>
@@ -26,16 +26,17 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           ref={ref}
           id={inputId}
           className={cn(
-            'w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 transition focus:border-blue-500/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20',
-            error && 'border-red-500/70 focus:border-red-500 focus:ring-red-500/20',
+            'w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-faint transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20',
+            error &&
+              'border-danger-border focus:border-danger-icon focus:ring-danger-icon/20',
             className
           )}
           {...props}
         />
         {error ? (
-          <p className="text-xs text-red-400">{error}</p>
+          <p className="text-xs text-danger-ink">{error}</p>
         ) : hint ? (
-          <p className="text-[11px] text-zinc-500">{hint}</p>
+          <p className="text-[11px] text-ink-muted">{hint}</p>
         ) : null}
       </div>
     );

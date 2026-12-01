@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../utils/cn';
 
@@ -19,8 +19,14 @@ export const Modal: React.FC<ModalProps> = ({
   maxWidthClass = 'max-w-lg',
   children,
 }) => {
+  const titleId = useId();
+
   useEffect(() => {
     if (!open) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -28,7 +34,11 @@ export const Modal: React.FC<ModalProps> = ({
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -38,32 +48,36 @@ export const Modal: React.FC<ModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-backdrop backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
       {/* Dialog Box */}
       <div
         className={cn(
-          'relative z-10 w-full rounded-2xl border border-zinc-800/90 bg-zinc-950/95 shadow-2xl shadow-black/90 backdrop-blur-xl',
+          'relative z-10 w-full rounded-2xl border border-border-strong bg-surface-elevated backdrop-blur-xl',
           maxWidthClass
         )}
+        style={{ boxShadow: 'var(--shadow-elevated)' }}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-zinc-800/80 px-5 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
           <div>
-            <h2 className="text-base font-semibold text-zinc-100">{title}</h2>
+            <h2 id={titleId} className="text-base font-semibold text-ink">
+              {title}
+            </h2>
             {description && (
-              <p className="mt-0.5 text-xs text-zinc-400">{description}</p>
+              <p className="mt-0.5 text-xs text-ink-muted">{description}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="بستن"
-            className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-900 hover:text-zinc-100 cursor-pointer"
+            className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-subtle hover:text-ink cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>

@@ -4,6 +4,7 @@ import {
   FolderPlus,
   Plus,
   Search,
+  Settings,
   X,
 } from 'lucide-react';
 import type { EventBus } from '../../../core/contracts/events';
@@ -11,26 +12,36 @@ import { Button } from '../../../shared/ui/Button';
 
 interface CommandBarProps {
   query: string;
+  autoFocusSearch?: boolean;
   onQueryChange: (q: string) => void;
   onEnterSubmit: () => void;
   onNavigateResults: (direction: 'up' | 'down') => void;
   onAddSite: () => void;
   onAddGroup: () => void;
   onOpenBackup: () => void;
+  onOpenSettings: () => void;
   eventBus: EventBus;
 }
 
 export const CommandBar: React.FC<CommandBarProps> = ({
   query,
+  autoFocusSearch = false,
   onQueryChange,
   onEnterSubmit,
   onNavigateResults,
   onAddSite,
   onAddGroup,
   onOpenBackup,
+  onOpenSettings,
   eventBus,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (autoFocusSearch && !document.querySelector('[role="dialog"]')) {
+      inputRef.current?.focus();
+    }
+  }, [autoFocusSearch]);
 
   useEffect(() => {
     const focusSearch = () => {
@@ -41,6 +52,10 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     const unsubEvent = eventBus.on('search:focus-requested', focusSearch);
 
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('[role="dialog"]')) {
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       const isTypingField =
         target &&
@@ -81,10 +96,11 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       {/* Search Input */}
       <div className="relative flex-1 max-w-xl">
-        <Search className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+        <Search className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
         <input
           ref={inputRef}
           type="text"
+          dir="auto"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
           onKeyDown={(e) => {
@@ -103,7 +119,8 @@ export const CommandBar: React.FC<CommandBarProps> = ({
             }
           }}
           placeholder="جستجوی سریع سایت، تگ یا میانبر (مثلاً gh)..."
-          className="h-10 w-full rounded-xl border border-zinc-800/90 bg-zinc-950/90 pr-10 pl-20 text-sm text-zinc-100 placeholder:text-zinc-500 transition focus:border-blue-500/70 focus:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+          className="h-10 w-full rounded-xl border border-border bg-surface pr-10 pl-16 text-sm text-ink placeholder:text-ink-faint transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+          style={{ boxShadow: 'var(--shadow-card)' }}
         />
 
         <div className="absolute left-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
@@ -111,7 +128,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
             <button
               type="button"
               onClick={() => onQueryChange('')}
-              className="rounded-md p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
+              className="rounded-md p-1 text-ink-muted hover:bg-surface-subtle hover:text-ink cursor-pointer"
               aria-label="پاک کردن جستجو"
             >
               <X className="h-3.5 w-3.5" />
@@ -119,7 +136,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
           ) : (
             <kbd
               dir="ltr"
-              className="hidden sm:inline-flex items-center rounded-md border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[10px] font-mono text-zinc-500"
+              className="hidden sm:inline-flex items-center rounded-md border border-border bg-surface-subtle px-1.5 py-0.5 text-[10px] font-mono text-ink-muted"
             >
               /
             </kbd>
@@ -128,7 +145,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
       </div>
 
       {/* Primary Action Buttons */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
         <Button variant="primary" size="sm" onClick={onAddSite}>
           <Plus className="h-3.5 w-3.5" />
           سایت جدید
@@ -143,10 +160,21 @@ export const CommandBar: React.FC<CommandBarProps> = ({
           variant="secondary"
           size="sm"
           onClick={onOpenBackup}
-          title="بکاپ JSON و ایمپورت از مرورگر"
+          title="بکاپ JSON، ایمپورت از مرورگر و بررسی آپدیت"
         >
           <DatabaseBackup className="h-3.5 w-3.5" />
           <span className="hidden md:inline">بکاپ / ایمپورت</span>
+        </Button>
+
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={onOpenSettings}
+          title="تنظیمات عمومی برنامه"
+          aria-label="تنظیمات عمومی"
+        >
+          <Settings className="h-3.5 w-3.5" />
+          <span className="hidden md:inline">تنظیمات</span>
         </Button>
       </div>
     </header>

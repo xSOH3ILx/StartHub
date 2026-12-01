@@ -29,11 +29,11 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       <div className="space-y-4">
         <div className="flex items-start gap-3">
           {tone === 'danger' && (
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 text-red-400">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-danger-border bg-danger-bg text-danger-icon">
               <AlertTriangle className="h-4 w-4" />
             </div>
           )}
-          <p className="text-xs leading-relaxed text-zinc-300">{message}</p>
+          <p className="text-xs leading-relaxed text-ink-secondary">{message}</p>
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-1">

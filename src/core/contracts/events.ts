@@ -16,6 +16,7 @@ export interface AppEventMap {
   'search:focus-requested': undefined;
   'workspace:changed': { workspaceId: string };
   'backup:export-requested': undefined;
+  'settings:open-requested': undefined;
   'updater:check-requested': undefined;
   'updater:sync-requested': undefined;
   'updater:status-changed': UpdateCheckStatusPayload;

@@ -69,8 +69,10 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
         />
 
         <div className="space-y-1.5">
-          <span className="block text-xs font-medium text-zinc-300">آیکون</span>
-          <div className="grid max-h-40 grid-cols-6 gap-1.5 overflow-y-auto rounded-xl border border-zinc-800/80 bg-zinc-900/30 p-2">
+          <span className="block text-xs font-medium text-ink-secondary">
+            آیکون
+          </span>
+          <div className="grid max-h-40 grid-cols-6 gap-1.5 overflow-y-auto rounded-xl border border-border bg-surface-subtle/60 p-2">
             {AVAILABLE_ICON_NAMES.map((iconName) => {
               const IconComp = getLucideIcon(iconName);
               return (
@@ -82,8 +84,8 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
                   className={cn(
                     'flex h-9 items-center justify-center rounded-lg border transition cursor-pointer',
                     icon === iconName
-                      ? 'border-blue-500 bg-blue-500/20 text-blue-200'
-                      : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-100'
+                      ? 'border-accent-border bg-accent-soft text-accent-ink'
+                      : 'border-border bg-surface text-ink-muted hover:text-ink'
                   )}
                 >
                   <IconComp className="h-4 w-4" />
