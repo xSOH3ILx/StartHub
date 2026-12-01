@@ -12,6 +12,12 @@
     "zip": "wxt zip",
     "zip:firefox": "wxt zip -b firefox",
     "compile": "tsc --noEmit",
+    "version:check": "node scripts/version.mjs auto --dry-run",
+    "version:bump": "node scripts/version.mjs auto",
+    "release": "node scripts/version.mjs auto --commit --tag --push",
+    "release:patch": "node scripts/version.mjs patch --commit --tag --push",
+    "release:minor": "node scripts/version.mjs minor --commit --tag --push",
+    "release:major": "node scripts/version.mjs major --commit --tag --push",
     "postinstall": "wxt prepare"
   },
   "dependencies": {

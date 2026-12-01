@@ -155,29 +155,42 @@ pnpm zip:firefox
 
 ---
 
-## فرآیند انتشار خودکار نسخه جدید (برای نگهدارنده پروژه)
+## شمارنده استاندارد نسخه و انتشار خودکار (برای نگهدارنده پروژه)
+
+شمارش نسخه‌ها در استارت‌هاب بر پایه استاندارد **Semantic Versioning (`SemVer 2.0.0`)** و قرارداد پیام کامیت **Conventional Commits** انجام می‌شود ([scripts/version.mjs](scripts/version.mjs)):
+
+- کامیت‌های دارای `BREAKING CHANGE` یا `!:` ← افزایش **Major** (`X.0.0`)
+- کامیت‌های `feat:` ← افزایش **Minor** (`x.Y.0`)
+- کامیت‌های `fix:`، `perf:`، `docs:`، `refactor:`، `chore:` و مشابه ← افزایش **Patch** (`x.y.Z`)
 
 گردش‌کارهای خودکار مخزن در مسیر `.github/workflows/` قرار دارند:
 
 - **[ci.yml](.github/workflows/ci.yml):** با هر `Push` یا `Pull Request` روی شاخه `main`، دستورهای `pnpm install --frozen-lockfile`، `pnpm compile`، `pnpm build` و `pnpm build:firefox` را اجرا می‌کند.
-- **[release.yml](.github/workflows/release.yml):** با ثبت هر برچسب (`Tag`) با پیشوند `v` (یا اجرای دستی از بخش Actions)، نسخه برچسب را با فیلد `"version"` در `package.json` تطبیق می‌دهد، دستورهای `pnpm compile`، `pnpm zip` و `pnpm zip:firefox` را اجرا کرده و فایل‌های `.zip` را به همراه یادداشت انتشار خودکار در بخش **GitHub Releases** منتشر می‌کند.
+- **[release.yml](.github/workflows/release.yml):** با ثبت هر برچسب (`Tag`) با پیشوند `v` یا اجرای دستی از تب Actions (با انتخاب حالت شمارش `auto` / `patch` / `minor` / `major` / `prerelease`)، نسخه بعدی را به‌صورت خودکار محاسبه، `package.json` و `CHANGELOG.md` را به‌روزرسانی، فایل‌های `.zip` کرومیوم و فایرفاکس را بسته‌بندی و در بخش **GitHub Releases** منتشر می‌کند.
 
-### مراحل انتشار نسخه جدید
+### دستورات استاندارد شمارش و انتشار نسخه از ترمینال
 
-1. مقدار `"version"` در فایل `package.json` را به‌روزرسانی کنید (برای مثال به `"1.2.1"`).
-2. تغییرات را کامیت کرده و روی شاخه `main` ارسال (`Push`) کنید.
-3. برچسب هم‌نام با نسخه را بسازید و به مخزن ارسال کنید:
+<div dir="ltr">
 
-   <div dir="ltr">
+```bash
+# پیش‌نمایش نسخه بعدی بر اساس کامیت‌های پس از آخرین تگ بدون تغییر فایل‌ها
+pnpm version:check
 
-   ```bash
-   git tag v1.2.1
-   git push origin v1.2.1
-   ```
+# شمارش خودکار نسخه و بروزرسانی package.json و CHANGELOG.md
+pnpm version:bump
 
-   </div>
+# شمارش خودکار + ثبت کامیت و تگ + پوش و انتشار نسخه روی گیتهاب
+pnpm release
 
-4. پس از پایان اجرای گردش‌کار انتشار، بسته نسخه جدید در صفحه [GitHub Releases](https://github.com/xSOH3ILx/StartHub/releases) منتشر می‌شود و افزونه نصب‌شده در مرورگر کاربران نیز آن را شناسایی خواهد کرد.
+# یا تعیین صریح نوع افزایش نسخه در صورت نیاز
+pnpm release:patch
+pnpm release:minor
+pnpm release:major
+```
+
+</div>
+
+پس از اجرای `pnpm release` (یا اجرای دستی ورک‌فلو در تب Actions گیتهاب)، بسته نسخه جدید در صفحه [GitHub Releases](https://github.com/xSOH3ILx/StartHub/releases) منتشر می‌شود و افزونه نصب‌شده در مرورگر کاربران نیز آن را شناسایی خواهد کرد.
 
 ---
 
