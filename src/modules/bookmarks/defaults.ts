@@ -1,12 +1,14 @@
+import { createId } from '../../shared/utils/id';
 import { BOOKMARKS_SCHEMA_VERSION, type BookmarksStoreData } from './schema';
 
-const NOW = new Date().toISOString();
-
 export function createDefaultBookmarksData(): BookmarksStoreData {
+  const now = new Date().toISOString();
+
   return {
     schemaVersion: BOOKMARKS_SCHEMA_VERSION,
     activeWorkspaceId: 'ws-dev',
-    updatedAt: NOW,
+    commitId: createId('commit'),
+    updatedAt: now,
     workspaces: [
       {
         id: 'ws-dev',
@@ -32,8 +34,8 @@ export function createDefaultBookmarksData(): BookmarksStoreData {
                 tags: ['git', 'code', 'repo'],
                 shortcut: 'gh',
                 openInNewTab: false,
-                createdAt: NOW,
-                updatedAt: NOW,
+                createdAt: now,
+                updatedAt: now,
               },
               {
                 id: 'site-notion',
@@ -44,8 +46,8 @@ export function createDefaultBookmarksData(): BookmarksStoreData {
                 tags: ['docs', 'notes'],
                 shortcut: 'nt',
                 openInNewTab: false,
-                createdAt: NOW,
-                updatedAt: NOW,
+                createdAt: now,
+                updatedAt: now,
               },
               {
                 id: 'site-cloudflare',
@@ -56,8 +58,8 @@ export function createDefaultBookmarksData(): BookmarksStoreData {
                 tags: ['dns', 'cloud', 'vps'],
                 shortcut: 'cf',
                 openInNewTab: false,
-                createdAt: NOW,
-                updatedAt: NOW,
+                createdAt: now,
+                updatedAt: now,
               },
               {
                 id: 'site-npm',
@@ -68,8 +70,8 @@ export function createDefaultBookmarksData(): BookmarksStoreData {
                 tags: ['js', 'packages'],
                 shortcut: 'npm',
                 openInNewTab: false,
-                createdAt: NOW,
-                updatedAt: NOW,
+                createdAt: now,
+                updatedAt: now,
               },
             ],
           },
@@ -89,8 +91,8 @@ export function createDefaultBookmarksData(): BookmarksStoreData {
                 tags: ['ai', 'llm'],
                 shortcut: 'gm',
                 openInNewTab: false,
-                createdAt: NOW,
-                updatedAt: NOW,
+                createdAt: now,
+                updatedAt: now,
               },
               {
                 id: 'site-chatgpt',
@@ -101,8 +103,8 @@ export function createDefaultBookmarksData(): BookmarksStoreData {
                 tags: ['ai', 'llm'],
                 shortcut: 'gpt',
                 openInNewTab: false,
-                createdAt: NOW,
-                updatedAt: NOW,
+                createdAt: now,
+                updatedAt: now,
               },
               {
                 id: 'site-perplexity',
@@ -113,8 +115,8 @@ export function createDefaultBookmarksData(): BookmarksStoreData {
                 tags: ['search', 'ai'],
                 shortcut: 'px',
                 openInNewTab: false,
-                createdAt: NOW,
-                updatedAt: NOW,
+                createdAt: now,
+                updatedAt: now,
               },
               {
                 id: 'site-mdn',
@@ -125,8 +127,8 @@ export function createDefaultBookmarksData(): BookmarksStoreData {
                 tags: ['docs', 'web'],
                 shortcut: 'mdn',
                 openInNewTab: false,
-                createdAt: NOW,
-                updatedAt: NOW,
+                createdAt: now,
+                updatedAt: now,
               },
             ],
           },
@@ -156,8 +158,8 @@ export function createDefaultBookmarksData(): BookmarksStoreData {
                 tags: ['forex', 'crypto', 'chart'],
                 shortcut: 'tv',
                 openInNewTab: false,
-                createdAt: NOW,
-                updatedAt: NOW,
+                createdAt: now,
+                updatedAt: now,
               },
               {
                 id: 'site-forexfactory',
@@ -168,8 +170,8 @@ export function createDefaultBookmarksData(): BookmarksStoreData {
                 tags: ['forex', 'calendar'],
                 shortcut: 'ff',
                 openInNewTab: false,
-                createdAt: NOW,
-                updatedAt: NOW,
+                createdAt: now,
+                updatedAt: now,
               },
             ],
           },
@@ -189,8 +191,8 @@ export function createDefaultBookmarksData(): BookmarksStoreData {
                 tags: ['video', 'media'],
                 shortcut: 'yt',
                 openInNewTab: false,
-                createdAt: NOW,
-                updatedAt: NOW,
+                createdAt: now,
+                updatedAt: now,
               },
               {
                 id: 'site-gmail',
@@ -201,8 +203,8 @@ export function createDefaultBookmarksData(): BookmarksStoreData {
                 tags: ['mail', 'google'],
                 shortcut: 'mail',
                 openInNewTab: false,
-                createdAt: NOW,
-                updatedAt: NOW,
+                createdAt: now,
+                updatedAt: now,
               },
             ],
           },

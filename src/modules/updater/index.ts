@@ -1,6 +1,8 @@
 import type { DashboardModule } from '../../core/contracts/module';
+import { useModulePreferencesStore } from '../../core/preferences/store';
 import { UpdateBanner } from './components/UpdateBanner';
 import {
+  DEFAULT_UPDATER_CONFIG,
   UpdaterModuleConfigSchema,
   type UpdaterModuleConfig,
 } from './schema';
@@ -9,7 +11,7 @@ import { useUpdaterStore } from './store';
 let unsubscribeStorage: (() => void) | null = null;
 let unsubscribeCheckReq: (() => void) | null = null;
 let unsubscribeSyncReq: (() => void) | null = null;
-let autoCheckTimer: ReturnType<typeof setTimeout> | null = null;
+let unsubscribePreferences: (() => void) | null = null;
 
 export const updaterModule: DashboardModule<UpdaterModuleConfig> = {
   id: 'core.updater',
@@ -19,27 +21,45 @@ export const updaterModule: DashboardModule<UpdaterModuleConfig> = {
   defaultEnabled: true,
   defaultOrder: 5,
   configSchema: UpdaterModuleConfigSchema,
-  defaultConfig: {
-    repoOwner: 'xSOH3ILx',
-    repoName: 'StartHub',
-    checkIntervalHours: 12,
-    autoCheckEnabled: true,
-  },
+  defaultConfig: DEFAULT_UPDATER_CONFIG,
+  configFields: [
+    {
+      key: 'autoCheckEnabled',
+      label: 'بررسی خودکار به‌روزرسانی',
+      description:
+        'هر چند ساعت یک‌بار، نسخه جدید در GitHub Releases بررسی می‌شود.',
+      kind: 'boolean',
+    },
+    {
+      key: 'checkIntervalHours',
+      label: 'فاصله بررسی خودکار (ساعت)',
+      description: 'مقدار مجاز بین ۱ تا ۱۶۸ ساعت است.',
+      kind: 'number',
+      min: 1,
+      max: 168,
+    },
+  ],
   Component: UpdateBanner,
 
   async onInit(context) {
     const store = useUpdaterStore.getState();
     unsubscribeStorage = await store.hydrate(context.eventBus);
 
-    const validatedConfig = UpdaterModuleConfigSchema.parse(
-      updaterModule.defaultConfig
-    );
+    let config = useModulePreferencesStore
+      .getState()
+      .getConfig(updaterModule);
+
+    unsubscribePreferences = useModulePreferencesStore.subscribe((state) => {
+      if (state.isLoaded) {
+        config = state.getConfig(updaterModule);
+      }
+    });
 
     unsubscribeCheckReq = context.eventBus.on('updater:check-requested', () => {
       void useUpdaterStore.getState().checkForUpdates({
         force: true,
         eventBus: context.eventBus,
-        config: validatedConfig,
+        config,
       });
     });
 
@@ -49,27 +69,16 @@ export const updaterModule: DashboardModule<UpdaterModuleConfig> = {
         useUpdaterStore.getState().getSnapshot()
       );
     });
-
-    // بررسی غیرمسدودکننده پس از رندر اولیه صفحه شروع
-    autoCheckTimer = setTimeout(() => {
-      void useUpdaterStore.getState().checkForUpdates({
-        force: false,
-        eventBus: context.eventBus,
-        config: validatedConfig,
-      });
-    }, 400);
   },
 
   onDestroy() {
-    if (autoCheckTimer) {
-      clearTimeout(autoCheckTimer);
-      autoCheckTimer = null;
-    }
     unsubscribeStorage?.();
     unsubscribeStorage = null;
     unsubscribeCheckReq?.();
     unsubscribeCheckReq = null;
     unsubscribeSyncReq?.();
     unsubscribeSyncReq = null;
+    unsubscribePreferences?.();
+    unsubscribePreferences = null;
   },
 };

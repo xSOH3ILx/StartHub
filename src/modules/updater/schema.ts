@@ -51,3 +51,10 @@ export type GitHubReleaseAsset = z.infer<typeof GitHubReleaseAssetSchema>;
 export type CachedReleaseInfo = z.infer<typeof CachedReleaseInfoSchema>;
 export type UpdaterStorageData = z.infer<typeof UpdaterStorageSchema>;
 export type UpdaterModuleConfig = z.infer<typeof UpdaterModuleConfigSchema>;
+
+export const DEFAULT_UPDATER_CONFIG: UpdaterModuleConfig = {
+  repoOwner: 'xSOH3ILx',
+  repoName: 'StartHub',
+  checkIntervalHours: 12,
+  autoCheckEnabled: true,
+};

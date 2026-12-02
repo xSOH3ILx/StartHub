@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { createId } from '../../shared/utils/id';
 
 export const SETTINGS_SCHEMA_VERSION = 1 as const;
 
@@ -17,6 +18,8 @@ export const AppSettingsSchema = z.object({
   denseMode: z.boolean().default(false),
   autoFocusSearch: z.boolean().default(false),
   clearSearchOnOpen: z.boolean().default(true),
+  /** شناسه یکتای هر تغییر؛ برای همگام‌سازی بین تب‌ها و rollback دقیق */
+  commitId: z.string().min(1).default('legacy'),
   updatedAt: z.string().datetime(),
 });
 
@@ -34,6 +37,7 @@ export function createDefaultAppSettings(): AppSettingsData {
     denseMode: false,
     autoFocusSearch: false,
     clearSearchOnOpen: true,
+    commitId: createId('commit'),
     updatedAt: new Date().toISOString(),
   };
 }

@@ -30,6 +30,12 @@ jobs:
       - name: Type-check
         run: pnpm compile
 
+      - name: Lint
+        run: pnpm lint
+
+      - name: Unit tests
+        run: pnpm test
+
       - name: Build Chrome (MV3) & Firefox (MV2)
         run: |
           pnpm build

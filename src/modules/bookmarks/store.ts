@@ -48,109 +48,222 @@ interface BookmarksState {
   searchQuery: string;
 
   hydrate: () => Promise<() => void>;
+  flushPersistence: () => Promise<boolean>;
   setSearchQuery: (query: string) => void;
 
   // Workspace Actions
-  setActiveWorkspace: (workspaceId: string) => void;
-  addWorkspace: (input: WorkspaceDraftInput) => string;
-  updateWorkspace: (workspaceId: string, input: WorkspaceDraftInput) => void;
-  deleteWorkspace: (workspaceId: string) => void;
-  reorderWorkspaces: (activeWorkspaceId: string, overWorkspaceId: string) => void;
-  moveWorkspaceToIndex: (workspaceId: string, targetIndex: number) => void;
+  setActiveWorkspace: (workspaceId: string) => boolean;
+  addWorkspace: (input: WorkspaceDraftInput) => string | null;
+  updateWorkspace: (workspaceId: string, input: WorkspaceDraftInput) => boolean;
+  deleteWorkspace: (workspaceId: string) => boolean;
+  reorderWorkspaces: (activeWorkspaceId: string, overWorkspaceId: string) => boolean;
+  moveWorkspaceToIndex: (workspaceId: string, targetIndex: number) => boolean;
 
   // Group Actions
-  addGroup: (workspaceId: string, input: GroupDraftInput) => string;
+  addGroup: (workspaceId: string, input: GroupDraftInput) => string | null;
   updateGroup: (
     workspaceId: string,
     groupId: string,
     input: GroupDraftInput,
     targetWorkspaceId?: string
-  ) => void;
-  deleteGroup: (workspaceId: string, groupId: string) => void;
-  toggleGroupCollapse: (workspaceId: string, groupId: string) => void;
-  reorderGroups: (workspaceId: string, activeGroupId: string, overGroupId: string) => void;
+  ) => boolean;
+  deleteGroup: (workspaceId: string, groupId: string) => boolean;
+  toggleGroupCollapse: (workspaceId: string, groupId: string) => boolean;
+  reorderGroups: (
+    workspaceId: string,
+    activeGroupId: string,
+    overGroupId: string
+  ) => boolean;
   moveGroupToWorkspace: (
     sourceWorkspaceId: string,
     targetWorkspaceId: string,
     groupId: string
-  ) => void;
+  ) => boolean;
 
   // Site Item Actions
-  addItem: (workspaceId: string, groupId: string, input: SiteDraftInput) => string;
+  addItem: (
+    workspaceId: string,
+    groupId: string,
+    input: SiteDraftInput
+  ) => string | null;
   updateItem: (
     workspaceId: string,
     sourceGroupId: string,
     targetGroupId: string,
     itemId: string,
     input: SiteDraftInput
-  ) => void;
-  deleteItem: (workspaceId: string, groupId: string, itemId: string) => void;
+  ) => boolean;
+  deleteItem: (workspaceId: string, groupId: string, itemId: string) => boolean;
   moveItem: (
     workspaceId: string,
     sourceGroupId: string,
     targetGroupId: string,
     activeItemId: string,
     overItemId?: string
-  ) => void;
+  ) => boolean;
+  restoreItem: (
+    workspaceId: string,
+    groupId: string,
+    item: BookmarkItem,
+    index: number
+  ) => boolean;
 
   // Backup & Import Actions
-  importBackupData: (incoming: BookmarksStoreData, mode: 'replace' | 'merge') => void;
-  importWorkspace: (workspace: Workspace) => void;
-  resetToDefaults: () => Promise<void>;
+  importBackupData: (
+    incoming: BookmarksStoreData,
+    mode: 'replace' | 'merge'
+  ) => boolean;
+  importWorkspace: (workspace: Workspace) => boolean;
+  resetToDefaults: () => Promise<boolean>;
 }
 
-/**
- * صف نوشتن ترتیبی برای جلوگیری از Race Condition در تغییرات سریع متوالی
- */
-let writeQueue: Promise<void> = Promise.resolve();
+/** تأخیر ذخیره‌سازی برای جلوگیری از نوشتن کل درخت در هر تغییر کوچک */
+const PERSIST_DEBOUNCE_MS = 200;
 
 function sanitizeStoreData(raw: BookmarksStoreData): BookmarksStoreData {
-  const validActiveId = raw.workspaces.some((w) => w.id === raw.activeWorkspaceId)
-    ? raw.activeWorkspaceId
-    : raw.workspaces[0].id;
-  return {
-    ...raw,
-    activeWorkspaceId: validActiveId,
-  };
+  const first = raw.workspaces[0];
+
+  // داده خالی را به اعتبارسنجی Zod می‌سپاریم تا به‌جای crash رد شود
+  if (!first) return raw;
+
+  if (raw.workspaces.some((workspace) => workspace.id === raw.activeWorkspaceId)) {
+    return raw;
+  }
+
+  return { ...raw, activeWorkspaceId: first.id };
 }
 
-function touch(data: BookmarksStoreData): BookmarksStoreData {
+function touch(
+  data: BookmarksStoreData,
+  commitId: string
+): BookmarksStoreData {
   return {
     ...data,
+    commitId,
     updatedAt: new Date().toISOString(),
   };
 }
 
+function mapWorkspace(
+  data: BookmarksStoreData,
+  workspaceId: string,
+  update: (workspace: Workspace) => Workspace
+): BookmarksStoreData | null {
+  let found = false;
+  const workspaces = data.workspaces.map((workspace) => {
+    if (workspace.id !== workspaceId) return workspace;
+    found = true;
+    return update(workspace);
+  });
+
+  return found ? { ...data, workspaces } : null;
+}
+
+function siteFields(input: SiteDraftInput) {
+  return {
+    title: input.title.trim().slice(0, 80),
+    url: input.url.trim(),
+    description: input.description?.trim().slice(0, 160) || undefined,
+    icon: input.icon,
+    tags: input.tags
+      .map((tag) => tag.trim().slice(0, 30))
+      .filter(Boolean)
+      .slice(0, 20),
+    shortcut: input.shortcut?.trim().slice(0, 10) || undefined,
+    openInNewTab: input.openInNewTab,
+  };
+}
+
 export const useBookmarksStore = create<BookmarksState>((set, get) => {
+  const selfCommits = new Set<string>();
+  let localMutations = 0;
+  let persistTimer: ReturnType<typeof setTimeout> | null = null;
+  let pending: {
+    data: BookmarksStoreData;
+    baseline: BookmarksStoreData;
+  } | null = null;
+  let writeChain: Promise<boolean> = Promise.resolve(true);
+
+  const rememberSelfCommit = (commitId: string) => {
+    selfCommits.add(commitId);
+    if (selfCommits.size > 100) {
+      const oldest = selfCommits.values().next().value;
+      if (oldest) selfCommits.delete(oldest);
+    }
+  };
+
+  const flushPersistence = (): Promise<boolean> => {
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+
+    const job = pending;
+    pending = null;
+    if (!job) return writeChain;
+
+    writeChain = writeChain
+      .catch(() => false)
+      .then(async () => {
+        try {
+          await bookmarksRepository.set(job.data);
+          return true;
+        } catch (error) {
+          console.error('[BookmarksStore] Persist error:', error);
+          if (get().data.commitId === job.data.commitId) {
+            set({ data: job.baseline });
+          }
+          toast.error('ذخیره‌سازی در حافظه مرورگر ناموفق بود.');
+          return false;
+        }
+      });
+
+    return writeChain;
+  };
+
+  const schedulePersistence = (
+    data: BookmarksStoreData,
+    baseline: BookmarksStoreData
+  ) => {
+    if (!pending) {
+      pending = { data, baseline };
+    } else {
+      pending.data = data;
+    }
+
+    if (persistTimer) clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => {
+      void flushPersistence();
+    }, PERSIST_DEBOUNCE_MS);
+  };
+
   const commit = (nextRaw: BookmarksStoreData): boolean => {
     const previous = get().data;
-    const candidate = touch(sanitizeStoreData(nextRaw));
-    const parsed = BookmarksStoreSchema.safeParse(candidate);
 
+    let candidate: BookmarksStoreData;
+    try {
+      candidate = touch(sanitizeStoreData(nextRaw), createId('commit'));
+    } catch (error) {
+      console.error('[BookmarksStore] Failed to prepare mutation:', error);
+      toast.error('خطای اعتبارسنجی داده؛ تغییرات ذخیره نشد.');
+      return false;
+    }
+
+    const parsed = BookmarksStoreSchema.safeParse(candidate);
     if (!parsed.success) {
-      console.error('[BookmarksStore] Validation rejected state mutation:', parsed.error);
+      console.error(
+        '[BookmarksStore] Validation rejected state mutation:',
+        parsed.error
+      );
       toast.error('خطای اعتبارسنجی داده؛ تغییرات ذخیره نشد.');
       return false;
     }
 
     const validated = parsed.data;
+    localMutations += 1;
+    rememberSelfCommit(validated.commitId);
     set({ data: validated });
-
-    writeQueue = writeQueue
-      .catch(() => {})
-      .then(async () => {
-        try {
-          await bookmarksRepository.set(validated);
-        } catch (err) {
-          console.error('[BookmarksStore] Persist error:', err);
-          // بازگردانی وضعیت قبلی فقط اگر تغییر جدیدتری جایگزین نشده باشد
-          if (get().data.updatedAt === validated.updatedAt) {
-            set({ data: previous });
-          }
-          toast.error('ذخیره‌سازی در حافظه مرورگر ناموفق بود.');
-        }
-      });
-
+    schedulePersistence(validated, previous);
     return true;
   };
 
@@ -161,18 +274,25 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
 
     hydrate: async () => {
       const stored = sanitizeStoreData(await bookmarksRepository.get());
-      set({ data: stored, isLoaded: true });
+      const mutationsBeforeRead = localMutations;
 
-      // همگام‌سازی لحظه‌ای بین تب‌های باز
+      // اگر کاربر پیش از پایان hydrate تغییر داده باشد، داده محلی جدیدتر است
+      if (mutationsBeforeRead === 0) {
+        set({ data: stored, isLoaded: true });
+      } else {
+        set({ isLoaded: true });
+      }
+
+      // همگام‌سازی لحظه‌ای بین تب‌های باز؛ نوشته‌های خودمان نادیده گرفته می‌شوند
       const unsubscribe = bookmarksRepository.subscribe((fresh) => {
-        const currentUpdated = get().data.updatedAt;
-        if (fresh.updatedAt !== currentUpdated) {
-          set({ data: sanitizeStoreData(fresh), isLoaded: true });
-        }
+        if (selfCommits.has(fresh.commitId)) return;
+        set({ data: sanitizeStoreData(fresh), isLoaded: true });
       });
 
       return unsubscribe;
     },
+
+    flushPersistence,
 
     setSearchQuery: (query) => {
       set({ searchQuery: query });
@@ -182,12 +302,16 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
     // --- Workspaces ---
     setActiveWorkspace: (workspaceId) => {
       const current = get().data;
-      if (current.activeWorkspaceId === workspaceId) return;
-      if (!current.workspaces.some((w) => w.id === workspaceId)) return;
+      if (!current.workspaces.some((workspace) => workspace.id === workspaceId)) {
+        return false;
+      }
+      if (current.activeWorkspaceId === workspaceId) return true;
 
-      if (commit({ ...current, activeWorkspaceId: workspaceId })) {
+      const ok = commit({ ...current, activeWorkspaceId: workspaceId });
+      if (ok) {
         appEventBus.emit('workspace:changed', { workspaceId });
       }
+      return ok;
     },
 
     addWorkspace: (input) => {
@@ -214,46 +338,46 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
         ],
       };
 
-      commit({
+      const ok = commit({
         ...current,
         activeWorkspaceId: id,
         workspaces: [...current.workspaces, newWorkspace],
       });
-      return id;
+      return ok ? id : null;
     },
 
     updateWorkspace: (workspaceId, input) => {
       const current = get().data;
-      commit({
-        ...current,
-        workspaces: current.workspaces.map((ws) =>
-          ws.id === workspaceId
-            ? {
-                ...ws,
-                name: input.name.trim().slice(0, 40),
-                description: input.description?.trim().slice(0, 120) || undefined,
-                icon: input.icon || ws.icon,
-                accentColor: input.accentColor || undefined,
-                columns: Math.min(3, Math.max(1, input.columns ?? ws.columns)),
-                density: input.density ?? ws.density,
-                domainSubtitle: input.domainSubtitle ?? ws.domainSubtitle,
-              }
-            : ws
-        ),
-      });
+      const next = mapWorkspace(current, workspaceId, (workspace) => ({
+        ...workspace,
+        name: input.name.trim().slice(0, 40),
+        description: input.description?.trim().slice(0, 120) || undefined,
+        icon: input.icon || workspace.icon,
+        accentColor: input.accentColor || undefined,
+        columns: Math.min(3, Math.max(1, input.columns ?? workspace.columns)),
+        density: input.density ?? workspace.density,
+        domainSubtitle: input.domainSubtitle ?? workspace.domainSubtitle,
+      }));
+
+      return next ? commit(next) : false;
     },
 
     deleteWorkspace: (workspaceId) => {
       const current = get().data;
-      if (current.workspaces.length <= 1) return;
+      if (current.workspaces.length <= 1) return false;
+      if (!current.workspaces.some((workspace) => workspace.id === workspaceId)) {
+        return false;
+      }
 
-      const remaining = current.workspaces.filter((ws) => ws.id !== workspaceId);
+      const remaining = current.workspaces.filter(
+        (workspace) => workspace.id !== workspaceId
+      );
       const nextActive =
         current.activeWorkspaceId === workspaceId
-          ? remaining[0].id
+          ? (remaining[0]?.id ?? current.activeWorkspaceId)
           : current.activeWorkspaceId;
 
-      commit({
+      return commit({
         ...current,
         activeWorkspaceId: nextActive,
         workspaces: remaining,
@@ -261,13 +385,17 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
     },
 
     reorderWorkspaces: (activeWorkspaceId, overWorkspaceId) => {
-      if (activeWorkspaceId === overWorkspaceId) return;
+      if (activeWorkspaceId === overWorkspaceId) return true;
       const current = get().data;
-      const oldIndex = current.workspaces.findIndex((w) => w.id === activeWorkspaceId);
-      const newIndex = current.workspaces.findIndex((w) => w.id === overWorkspaceId);
-      if (oldIndex === -1 || newIndex === -1) return;
+      const oldIndex = current.workspaces.findIndex(
+        (workspace) => workspace.id === activeWorkspaceId
+      );
+      const newIndex = current.workspaces.findIndex(
+        (workspace) => workspace.id === overWorkspaceId
+      );
+      if (oldIndex === -1 || newIndex === -1) return false;
 
-      commit({
+      return commit({
         ...current,
         workspaces: arrayMove(current.workspaces, oldIndex, newIndex),
       });
@@ -275,12 +403,18 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
 
     moveWorkspaceToIndex: (workspaceId, targetIndex) => {
       const current = get().data;
-      const oldIndex = current.workspaces.findIndex((w) => w.id === workspaceId);
-      if (oldIndex === -1) return;
-      const clampedTarget = Math.max(0, Math.min(current.workspaces.length - 1, targetIndex));
-      if (oldIndex === clampedTarget) return;
+      const oldIndex = current.workspaces.findIndex(
+        (workspace) => workspace.id === workspaceId
+      );
+      if (oldIndex === -1) return false;
 
-      commit({
+      const clampedTarget = Math.max(
+        0,
+        Math.min(current.workspaces.length - 1, targetIndex)
+      );
+      if (oldIndex === clampedTarget) return true;
+
+      return commit({
         ...current,
         workspaces: arrayMove(current.workspaces, oldIndex, clampedTarget),
       });
@@ -299,30 +433,29 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
         items: [],
       };
 
-      commit({
-        ...current,
-        workspaces: current.workspaces.map((ws) =>
-          ws.id === workspaceId
-            ? { ...ws, groups: [...ws.groups, newGroup] }
-            : ws
-        ),
-      });
-      return id;
+      const next = mapWorkspace(current, workspaceId, (workspace) => ({
+        ...workspace,
+        groups: [...workspace.groups, newGroup],
+      }));
+
+      return next && commit(next) ? id : null;
     },
 
     updateGroup: (sourceWorkspaceId, groupId, input, targetWorkspaceId) => {
       const current = get().data;
       const destWorkspaceId =
         targetWorkspaceId &&
-        current.workspaces.some((w) => w.id === targetWorkspaceId)
+        current.workspaces.some((workspace) => workspace.id === targetWorkspaceId)
           ? targetWorkspaceId
           : sourceWorkspaceId;
 
       const sourceWorkspace = current.workspaces.find(
-        (w) => w.id === sourceWorkspaceId
+        (workspace) => workspace.id === sourceWorkspaceId
       );
-      const existingGroup = sourceWorkspace?.groups.find((g) => g.id === groupId);
-      if (!existingGroup) return;
+      const existingGroup = sourceWorkspace?.groups.find(
+        (group) => group.id === groupId
+      );
+      if (!existingGroup) return false;
 
       const updatedGroup: BookmarkGroup = {
         ...existingGroup,
@@ -332,323 +465,425 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
       };
 
       if (destWorkspaceId === sourceWorkspaceId) {
-        commit({
+        return commit({
           ...current,
-          workspaces: current.workspaces.map((ws) =>
-            ws.id === sourceWorkspaceId
+          workspaces: current.workspaces.map((workspace) =>
+            workspace.id === sourceWorkspaceId
               ? {
-                  ...ws,
-                  groups: ws.groups.map((grp) =>
-                    grp.id === groupId ? updatedGroup : grp
+                  ...workspace,
+                  groups: workspace.groups.map((group) =>
+                    group.id === groupId ? updatedGroup : group
                   ),
                 }
-              : ws
+              : workspace
           ),
         });
-        return;
       }
 
-      commit({
+      return commit({
         ...current,
-        workspaces: current.workspaces.map((ws) => {
-          if (ws.id === sourceWorkspaceId) {
+        workspaces: current.workspaces.map((workspace) => {
+          if (workspace.id === sourceWorkspaceId) {
             return {
-              ...ws,
-              groups: ws.groups.filter((grp) => grp.id !== groupId),
+              ...workspace,
+              groups: workspace.groups.filter((group) => group.id !== groupId),
             };
           }
-          if (ws.id === destWorkspaceId) {
+          if (workspace.id === destWorkspaceId) {
             return {
-              ...ws,
-              groups: [...ws.groups, updatedGroup],
+              ...workspace,
+              groups: [...workspace.groups, updatedGroup],
             };
           }
-          return ws;
+          return workspace;
         }),
       });
     },
 
     deleteGroup: (workspaceId, groupId) => {
       const current = get().data;
-      commit({
+      const workspace = current.workspaces.find(
+        (item) => item.id === workspaceId
+      );
+      if (!workspace?.groups.some((group) => group.id === groupId)) return false;
+
+      return commit({
         ...current,
-        workspaces: current.workspaces.map((ws) =>
-          ws.id === workspaceId
-            ? { ...ws, groups: ws.groups.filter((g) => g.id !== groupId) }
-            : ws
+        workspaces: current.workspaces.map((item) =>
+          item.id === workspaceId
+            ? {
+                ...item,
+                groups: item.groups.filter((group) => group.id !== groupId),
+              }
+            : item
         ),
       });
     },
 
     toggleGroupCollapse: (workspaceId, groupId) => {
       const current = get().data;
-      commit({
+      const workspace = current.workspaces.find(
+        (item) => item.id === workspaceId
+      );
+      if (!workspace?.groups.some((group) => group.id === groupId)) return false;
+
+      return commit({
         ...current,
-        workspaces: current.workspaces.map((ws) =>
-          ws.id === workspaceId
+        workspaces: current.workspaces.map((item) =>
+          item.id === workspaceId
             ? {
-                ...ws,
-                groups: ws.groups.map((grp) =>
-                  grp.id === groupId ? { ...grp, collapsed: !grp.collapsed } : grp
+                ...item,
+                groups: item.groups.map((group) =>
+                  group.id === groupId
+                    ? { ...group, collapsed: !group.collapsed }
+                    : group
                 ),
               }
-            : ws
+            : item
         ),
       });
     },
 
     reorderGroups: (workspaceId, activeGroupId, overGroupId) => {
-      if (activeGroupId === overGroupId) return;
+      if (activeGroupId === overGroupId) return true;
       const current = get().data;
 
-      commit({
-        ...current,
-        workspaces: current.workspaces.map((ws) => {
-          if (ws.id !== workspaceId) return ws;
-          const oldIndex = ws.groups.findIndex((g) => g.id === activeGroupId);
-          const newIndex = ws.groups.findIndex((g) => g.id === overGroupId);
-          if (oldIndex === -1 || newIndex === -1) return ws;
-          return { ...ws, groups: arrayMove(ws.groups, oldIndex, newIndex) };
-        }),
+      const next = mapWorkspace(current, workspaceId, (workspace) => {
+        const oldIndex = workspace.groups.findIndex(
+          (group) => group.id === activeGroupId
+        );
+        const newIndex = workspace.groups.findIndex(
+          (group) => group.id === overGroupId
+        );
+        if (oldIndex === -1 || newIndex === -1) return workspace;
+        return {
+          ...workspace,
+          groups: arrayMove(workspace.groups, oldIndex, newIndex),
+        };
       });
+
+      if (!next) return false;
+      const before = current.workspaces.find(
+        (workspace) => workspace.id === workspaceId
+      );
+      const after = next.workspaces.find(
+        (workspace) => workspace.id === workspaceId
+      );
+      if (before === after) return false;
+
+      return commit(next);
     },
 
     moveGroupToWorkspace: (sourceWorkspaceId, targetWorkspaceId, groupId) => {
-      if (sourceWorkspaceId === targetWorkspaceId) return;
+      if (sourceWorkspaceId === targetWorkspaceId) return false;
       const current = get().data;
 
       const sourceWorkspace = current.workspaces.find(
-        (w) => w.id === sourceWorkspaceId
+        (workspace) => workspace.id === sourceWorkspaceId
       );
       const targetExists = current.workspaces.some(
-        (w) => w.id === targetWorkspaceId
+        (workspace) => workspace.id === targetWorkspaceId
       );
-      const movingGroup = sourceWorkspace?.groups.find((g) => g.id === groupId);
-      if (!movingGroup || !targetExists) return;
+      const movingGroup = sourceWorkspace?.groups.find(
+        (group) => group.id === groupId
+      );
+      if (!movingGroup || !targetExists) return false;
 
-      commit({
+      return commit({
         ...current,
-        workspaces: current.workspaces.map((ws) => {
-          if (ws.id === sourceWorkspaceId) {
+        workspaces: current.workspaces.map((workspace) => {
+          if (workspace.id === sourceWorkspaceId) {
             return {
-              ...ws,
-              groups: ws.groups.filter((g) => g.id !== groupId),
+              ...workspace,
+              groups: workspace.groups.filter((group) => group.id !== groupId),
             };
           }
-          if (ws.id === targetWorkspaceId) {
+          if (workspace.id === targetWorkspaceId) {
             return {
-              ...ws,
-              groups: [...ws.groups, movingGroup],
+              ...workspace,
+              groups: [...workspace.groups, movingGroup],
             };
           }
-          return ws;
+          return workspace;
         }),
       });
     },
 
     // --- Site Items ---
     addItem: (workspaceId, groupId, input) => {
+      const current = get().data;
+      const workspace = current.workspaces.find(
+        (item) => item.id === workspaceId
+      );
+      if (!workspace?.groups.some((group) => group.id === groupId)) return null;
+
       const id = createId('site');
       const now = new Date().toISOString();
       const newItem: BookmarkItem = {
         id,
-        title: input.title.trim().slice(0, 80),
-        url: input.url.trim(),
-        description: input.description?.trim().slice(0, 160) || undefined,
-        icon: input.icon,
-        tags: input.tags.map((t) => t.trim().slice(0, 30)).filter(Boolean).slice(0, 20),
-        shortcut: input.shortcut?.trim().slice(0, 10) || undefined,
-        openInNewTab: input.openInNewTab,
+        ...siteFields(input),
         createdAt: now,
         updatedAt: now,
       };
 
-      const current = get().data;
-      commit({
-        ...current,
-        workspaces: current.workspaces.map((ws) =>
-          ws.id === workspaceId
-            ? {
-                ...ws,
-                groups: ws.groups.map((grp) =>
-                  grp.id === groupId
-                    ? { ...grp, collapsed: false, items: [...grp.items, newItem] }
-                    : grp
-                ),
-              }
-            : ws
+      const next = mapWorkspace(current, workspaceId, (item) => ({
+        ...item,
+        groups: item.groups.map((group) =>
+          group.id === groupId
+            ? { ...group, collapsed: false, items: [...group.items, newItem] }
+            : group
         ),
-      });
-      return id;
+      }));
+
+      return next && commit(next) ? id : null;
     },
 
     updateItem: (workspaceId, sourceGroupId, targetGroupId, itemId, input) => {
       const current = get().data;
-      const now = new Date().toISOString();
+      const workspace = current.workspaces.find(
+        (item) => item.id === workspaceId
+      );
+      const sourceGroup = workspace?.groups.find(
+        (group) => group.id === sourceGroupId
+      );
+      const existingItem = sourceGroup?.items.find((item) => item.id === itemId);
+      if (!workspace || !existingItem) return false;
+      if (!workspace.groups.some((group) => group.id === targetGroupId)) {
+        return false;
+      }
 
-      commit({
+      const updatedItem: BookmarkItem = {
+        ...existingItem,
+        ...siteFields(input),
+        updatedAt: new Date().toISOString(),
+      };
+
+      if (sourceGroupId === targetGroupId) {
+        return commit({
+          ...current,
+          workspaces: current.workspaces.map((item) =>
+            item.id === workspaceId
+              ? {
+                  ...item,
+                  groups: item.groups.map((group) =>
+                    group.id === sourceGroupId
+                      ? {
+                          ...group,
+                          items: group.items.map((site) =>
+                            site.id === itemId ? updatedItem : site
+                          ),
+                        }
+                      : group
+                  ),
+                }
+              : item
+          ),
+        });
+      }
+
+      return commit({
         ...current,
-        workspaces: current.workspaces.map((ws) => {
-          if (ws.id !== workspaceId) return ws;
-
-          const sourceGroup = ws.groups.find((g) => g.id === sourceGroupId);
-          const existingItem = sourceGroup?.items.find((i) => i.id === itemId);
-          if (!existingItem) return ws;
-
-          const updatedItem: BookmarkItem = {
-            ...existingItem,
-            title: input.title.trim().slice(0, 80),
-            url: input.url.trim(),
-            description: input.description?.trim().slice(0, 160) || undefined,
-            icon: input.icon,
-            tags: input.tags
-              .map((t) => t.trim().slice(0, 30))
-              .filter(Boolean)
-              .slice(0, 20),
-            shortcut: input.shortcut?.trim().slice(0, 10) || undefined,
-            openInNewTab: input.openInNewTab,
-            updatedAt: now,
-          };
-
-          if (sourceGroupId === targetGroupId) {
-            return {
-              ...ws,
-              groups: ws.groups.map((grp) =>
-                grp.id === sourceGroupId
-                  ? {
-                      ...grp,
-                      items: grp.items.map((item) =>
-                        item.id === itemId ? updatedItem : item
-                      ),
-                    }
-                  : grp
-              ),
-            };
-          }
-
-          return {
-            ...ws,
-            groups: ws.groups.map((grp) => {
-              if (grp.id === sourceGroupId) {
-                return { ...grp, items: grp.items.filter((i) => i.id !== itemId) };
+        workspaces: current.workspaces.map((item) =>
+          item.id === workspaceId
+            ? {
+                ...item,
+                groups: item.groups.map((group) => {
+                  if (group.id === sourceGroupId) {
+                    return {
+                      ...group,
+                      items: group.items.filter((site) => site.id !== itemId),
+                    };
+                  }
+                  if (group.id === targetGroupId) {
+                    return {
+                      ...group,
+                      collapsed: false,
+                      items: [...group.items, updatedItem],
+                    };
+                  }
+                  return group;
+                }),
               }
-              if (grp.id === targetGroupId) {
-                return {
-                  ...grp,
-                  collapsed: false,
-                  items: [...grp.items, updatedItem],
-                };
-              }
-              return grp;
-            }),
-          };
-        }),
+            : item
+        ),
       });
     },
 
     deleteItem: (workspaceId, groupId, itemId) => {
       const current = get().data;
-      commit({
+      const workspace = current.workspaces.find(
+        (item) => item.id === workspaceId
+      );
+      const group = workspace?.groups.find((entry) => entry.id === groupId);
+      if (!group?.items.some((item) => item.id === itemId)) return false;
+
+      return commit({
         ...current,
-        workspaces: current.workspaces.map((ws) =>
-          ws.id === workspaceId
+        workspaces: current.workspaces.map((item) =>
+          item.id === workspaceId
             ? {
-                ...ws,
-                groups: ws.groups.map((grp) =>
-                  grp.id === groupId
-                    ? { ...grp, items: grp.items.filter((i) => i.id !== itemId) }
-                    : grp
+                ...item,
+                groups: item.groups.map((entry) =>
+                  entry.id === groupId
+                    ? {
+                        ...entry,
+                        items: entry.items.filter((site) => site.id !== itemId),
+                      }
+                    : entry
                 ),
               }
-            : ws
+            : item
         ),
       });
     },
 
-    moveItem: (workspaceId, sourceGroupId, targetGroupId, activeItemId, overItemId) => {
+    moveItem: (
+      workspaceId,
+      sourceGroupId,
+      targetGroupId,
+      activeItemId,
+      overItemId
+    ) => {
       const current = get().data;
+      const workspace = current.workspaces.find(
+        (item) => item.id === workspaceId
+      );
+      if (!workspace) return false;
+      const sourceGroup = workspace.groups.find(
+        (group) => group.id === sourceGroupId
+      );
+      const targetGroup = workspace.groups.find(
+        (group) => group.id === targetGroupId
+      );
+      const movingItem = sourceGroup?.items.find(
+        (item) => item.id === activeItemId
+      );
+      if (!sourceGroup || !targetGroup || !movingItem) return false;
 
-      commit({
+      if (sourceGroupId === targetGroupId) {
+        if (activeItemId === overItemId) return true;
+        const oldIndex = sourceGroup.items.findIndex(
+          (item) => item.id === activeItemId
+        );
+        if (oldIndex === -1) return false;
+
+        let items = sourceGroup.items;
+        if (!overItemId) {
+          if (oldIndex === items.length - 1) return true;
+          items = arrayMove(items, oldIndex, items.length - 1);
+        } else {
+          const newIndex = items.findIndex((item) => item.id === overItemId);
+          if (newIndex === -1) return false;
+          items = arrayMove(items, oldIndex, newIndex);
+        }
+
+        return commit({
+          ...current,
+          workspaces: current.workspaces.map((item) =>
+            item.id === workspaceId
+              ? {
+                  ...item,
+                  groups: item.groups.map((group) =>
+                    group.id === sourceGroupId ? { ...group, items } : group
+                  ),
+                }
+              : item
+          ),
+        });
+      }
+
+      return commit({
         ...current,
-        workspaces: current.workspaces.map((ws) => {
-          if (ws.id !== workspaceId) return ws;
-
-          if (sourceGroupId === targetGroupId) {
-            if (activeItemId === overItemId) return ws;
-            return {
-              ...ws,
-              groups: ws.groups.map((grp) => {
-                if (grp.id !== sourceGroupId) return grp;
-                const oldIndex = grp.items.findIndex((i) => i.id === activeItemId);
-                if (oldIndex === -1) return grp;
-                if (!overItemId) {
-                  if (oldIndex === grp.items.length - 1) return grp;
-                  return {
-                    ...grp,
-                    items: arrayMove(grp.items, oldIndex, grp.items.length - 1),
-                  };
-                }
-                const newIndex = grp.items.findIndex((i) => i.id === overItemId);
-                if (newIndex === -1) return grp;
-                return { ...grp, items: arrayMove(grp.items, oldIndex, newIndex) };
-              }),
-            };
-          }
-
-          const sourceGroup = ws.groups.find((g) => g.id === sourceGroupId);
-          const movingItem = sourceGroup?.items.find((i) => i.id === activeItemId);
-          if (!movingItem) return ws;
-
-          return {
-            ...ws,
-            groups: ws.groups.map((grp) => {
-              if (grp.id === sourceGroupId) {
-                return {
-                  ...grp,
-                  items: grp.items.filter((i) => i.id !== activeItemId),
-                };
+        workspaces: current.workspaces.map((item) =>
+          item.id === workspaceId
+            ? {
+                ...item,
+                groups: item.groups.map((group) => {
+                  if (group.id === sourceGroupId) {
+                    return {
+                      ...group,
+                      items: group.items.filter(
+                        (site) => site.id !== activeItemId
+                      ),
+                    };
+                  }
+                  if (group.id === targetGroupId) {
+                    const targetItems = [...group.items];
+                    const insertIndex = overItemId
+                      ? targetItems.findIndex((site) => site.id === overItemId)
+                      : -1;
+                    if (insertIndex >= 0) {
+                      targetItems.splice(insertIndex, 0, movingItem);
+                    } else {
+                      targetItems.push(movingItem);
+                    }
+                    return {
+                      ...group,
+                      collapsed: false,
+                      items: targetItems,
+                    };
+                  }
+                  return group;
+                }),
               }
-              if (grp.id === targetGroupId) {
-                const targetItems = [...grp.items];
-                const insertIdx = overItemId
-                  ? targetItems.findIndex((i) => i.id === overItemId)
-                  : -1;
-                if (insertIdx >= 0) {
-                  targetItems.splice(insertIdx, 0, movingItem);
-                } else {
-                  targetItems.push(movingItem);
-                }
-                return { ...grp, collapsed: false, items: targetItems };
+            : item
+        ),
+      });
+    },
+
+    restoreItem: (workspaceId, groupId, item, index) => {
+      const current = get().data;
+      const workspace = current.workspaces.find(
+        (entry) => entry.id === workspaceId
+      );
+      const group = workspace?.groups.find((entry) => entry.id === groupId);
+      if (!group || group.items.some((site) => site.id === item.id)) return false;
+
+      return commit({
+        ...current,
+        workspaces: current.workspaces.map((entry) =>
+          entry.id === workspaceId
+            ? {
+                ...entry,
+                groups: entry.groups.map((entryGroup) => {
+                  if (entryGroup.id !== groupId) return entryGroup;
+                  const items = [...entryGroup.items];
+                  const insertIndex = Math.max(
+                    0,
+                    Math.min(items.length, index)
+                  );
+                  items.splice(insertIndex, 0, item);
+                  return { ...entryGroup, items };
+                }),
               }
-              return grp;
-            }),
-          };
-        }),
+            : entry
+        ),
       });
     },
 
     // --- Backup & Import ---
     importBackupData: (incoming, mode) => {
       if (mode === 'replace') {
-        commit(incoming);
-        return;
+        return commit(incoming);
       }
 
       const current = get().data;
-      const mergedWorkspaces: Workspace[] = incoming.workspaces.map((ws) => ({
-        ...ws,
-        id: createId('ws'),
-        groups: ws.groups.map((grp) => ({
-          ...grp,
-          id: createId('grp'),
-          items: grp.items.map((item) => ({
-            ...item,
-            id: createId('site'),
+      const mergedWorkspaces: Workspace[] = incoming.workspaces.map(
+        (workspace) => ({
+          ...workspace,
+          id: createId('ws'),
+          groups: workspace.groups.map((group) => ({
+            ...group,
+            id: createId('grp'),
+            items: group.items.map((item) => ({
+              ...item,
+              id: createId('site'),
+            })),
           })),
-        })),
-      }));
+        })
+      );
 
-      commit({
+      return commit({
         ...current,
         workspaces: [...current.workspaces, ...mergedWorkspaces],
       });
@@ -656,7 +891,11 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
 
     importWorkspace: (workspace) => {
       const current = get().data;
-      commit({
+      if (current.workspaces.some((item) => item.id === workspace.id)) {
+        return false;
+      }
+
+      return commit({
         ...current,
         activeWorkspaceId: workspace.id,
         workspaces: [...current.workspaces, workspace],
@@ -664,14 +903,19 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
     },
 
     resetToDefaults: async () => {
+      const previous = get().data;
       const fresh = createDefaultBookmarksData();
+      localMutations += 1;
+
+      if (persistTimer) {
+        clearTimeout(persistTimer);
+        persistTimer = null;
+      }
+      pending = { data: fresh, baseline: previous };
       set({ data: fresh, searchQuery: '' });
-      writeQueue = writeQueue
-        .catch(() => {})
-        .then(async () => {
-          await bookmarksRepository.set(fresh);
-        });
-      await writeQueue;
+      rememberSelfCommit(fresh.commitId);
+
+      return flushPersistence();
     },
   };
 });

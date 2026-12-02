@@ -3,10 +3,7 @@ import { getLucideIcon } from '../../../shared/ui/IconMap';
 import { cn } from '../../../shared/utils/cn';
 import { generateMonogramColor, getInitials } from '../../../shared/utils/url';
 import type { SiteIcon } from '../schema';
-import {
-  getChromiumFaviconUrl,
-  getDomainFaviconFallback,
-} from '../services/favicon.service';
+import { getChromiumFaviconUrl } from '../services/favicon.service';
 
 interface SiteFaviconProps {
   title: string;
@@ -108,11 +105,7 @@ export const SiteFavicon: React.FC<SiteFaviconProps> = ({
     }
     if (icon.type === 'auto') {
       const chromium = getChromiumFaviconUrl(url, 64);
-      const domainIcon = getDomainFaviconFallback(url);
-      if (chromium) {
-        return { primarySrc: chromium, fallbackSrc: domainIcon };
-      }
-      return { primarySrc: domainIcon, fallbackSrc: null };
+      return { primarySrc: chromium, fallbackSrc: null };
     }
     return { primarySrc: null, fallbackSrc: null };
   }, [icon, url]);

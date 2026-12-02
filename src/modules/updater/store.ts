@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import type { EventBus, UpdateCheckStatusPayload } from '../../core/contracts/events';
+import type { EventBus } from '../../core/contracts/events';
+import type { UpdateCheckStatusPayload } from './events';
 import { toast } from '../../shared/ui/Toast';
 import { fetchLatestGitHubRelease } from './github-release.service';
 import { DEFAULT_UPDATER_STORAGE, updaterRepository } from './repository';

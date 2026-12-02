@@ -20,6 +20,8 @@ interface CommandBarProps {
   onAddGroup: () => void;
   onOpenBackup: () => void;
   onOpenSettings: () => void;
+  resultsCount?: number;
+  activeResultId?: string;
   eventBus: EventBus;
 }
 
@@ -33,6 +35,8 @@ export const CommandBar: React.FC<CommandBarProps> = ({
   onAddGroup,
   onOpenBackup,
   onOpenSettings,
+  resultsCount = 0,
+  activeResultId,
   eventBus,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -101,6 +105,12 @@ export const CommandBar: React.FC<CommandBarProps> = ({
           ref={inputRef}
           type="text"
           dir="auto"
+          role="combobox"
+          aria-expanded={Boolean(query.trim()) && resultsCount > 0}
+          aria-controls={query.trim() ? 'search-results' : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={activeResultId}
+          aria-label="جستجوی سایت‌ها"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
           onKeyDown={(e) => {

@@ -12,6 +12,16 @@ export interface ModuleContext {
   eventBus: EventBus;
 }
 
+/** توصیف فیلدهای قابل ویرایش config برای رندر خودکار در تنظیمات */
+export interface ModuleConfigField {
+  key: string;
+  label: string;
+  description?: string;
+  kind: 'boolean' | 'number';
+  min?: number;
+  max?: number;
+}
+
 export interface ModuleComponentProps<TConfig = Record<string, unknown>> {
   context: ModuleContext;
   config: TConfig;
@@ -29,6 +39,8 @@ export interface DashboardModule<TConfig = Record<string, unknown>> {
   /** اسکیم تنظیمات اختصاصی ماژول برای اعتبارسنجی */
   readonly configSchema: z.ZodType<TConfig, z.ZodTypeDef, unknown>;
   readonly defaultConfig: TConfig;
+  /** فیلدهای config که در تنظیمات عمومی قابل ویرایش‌اند (اختیاری) */
+  readonly configFields?: readonly ModuleConfigField[];
 
   /** کامپوننت اصلی رندر ماژول */
   readonly Component: ComponentType<ModuleComponentProps<TConfig>>;
