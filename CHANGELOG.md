@@ -2,6 +2,13 @@
 
 تمامی تغییرات مهم پروژه StartHub مطابق استاندارد [Semantic Versioning](https://semver.org/) و [Conventional Commits](https://www.conventionalcommits.org/) در این فایل ثبت می‌شوند.
 
+## [v1.3.2](https://github.com/xSOH3ILx/StartHub/compare/v1.3.1...v1.3.2) (2026-12-02)
+
+### مستندات و نگهداری (Docs & Maintenance)
+
+- reference v1.3.2 release in README ([ec92199](https://github.com/xSOH3ILx/StartHub/commit/ec921994d276f1afaf97bbd736777b988b18a572))
+- update version references to v1.3.1 ([c59b2bc](https://github.com/xSOH3ILx/StartHub/commit/c59b2bc9add9565509e89aeb66750a4aef8b408f))
+
 ## [v1.3.1](https://github.com/xSOH3ILx/StartHub/compare/v1.3.0...v1.3.1) (2026-12-02)
 
 ### رفع باگ و بهبودها (Fixes & Improvements)
