@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import {
   rectSortingStrategy,
@@ -63,6 +63,7 @@ export const GroupCard: React.FC<GroupCardProps> = ({
 }) => {
   const [moveMenuOpen, setMoveMenuOpen] = useState(false);
   const moveMenuRef = useRef<HTMLDivElement>(null);
+  const contentId = useId();
 
   const {
     attributes,
@@ -205,6 +206,8 @@ export const GroupCard: React.FC<GroupCardProps> = ({
           <button
             type="button"
             onClick={() => onToggleCollapse(group.id)}
+            aria-expanded={!group.collapsed}
+            aria-controls={group.collapsed ? undefined : contentId}
             className="flex min-w-0 items-center gap-1.5 text-right cursor-pointer focus:outline-none"
           >
             <h2 className="truncate text-sm font-semibold text-ink">
@@ -324,7 +327,7 @@ export const GroupCard: React.FC<GroupCardProps> = ({
 
       {/* Group Content (Items Grid) */}
       {!group.collapsed && (
-        <div ref={setDropRef} className="min-h-[60px]">
+        <div id={contentId} ref={setDropRef} className="min-h-[60px]">
           {group.items.length === 0 ? (
             <button
               type="button"

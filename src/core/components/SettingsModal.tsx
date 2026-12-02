@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Monitor,
   Moon,
@@ -9,9 +11,12 @@ import {
   Sun,
 } from 'lucide-react';
 import { Button } from '../../shared/ui/Button';
+import { Input } from '../../shared/ui/Input';
 import { Modal } from '../../shared/ui/Modal';
 import { toast } from '../../shared/ui/Toast';
 import { cn } from '../../shared/utils/cn';
+import { useModulePreferencesStore } from '../preferences/store';
+import { moduleRegistry } from '../registry/module-registry';
 import {
   resolveOpenInNewTab,
   type LinkOpenBehavior,
@@ -24,6 +29,13 @@ interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
 }
+
+const SLOT_LABELS: Record<string, string> = {
+  header: 'هدر',
+  main: 'بدنه اصلی',
+  sidebar: 'ستون کنار',
+  dock: 'داک پایین',
+};
 
 const THEME_OPTIONS: Array<{
   id: ThemeMode;
@@ -194,7 +206,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
   onClose,
 }) => {
-  const { settings, updateSettings, resetSettings } = useAppSettingsStore();
+  const { settings, isLoaded, updateSettings, resetSettings } =
+    useAppSettingsStore();
+  const preferences = useModulePreferencesStore((state) => state.preferences);
+  const modulesLoaded = useModulePreferencesStore((state) => state.isLoaded);
+  const modules = useMemo(() => {
+    return moduleRegistry.getAll().slice().sort((a, b) => {
+      const orderA =
+        preferences.modules[a.id]?.order ?? a.defaultOrder;
+      const orderB =
+        preferences.modules[b.id]?.order ?? b.defaultOrder;
+      return orderA - orderB;
+    });
+  }, [preferences]);
+
   const systemNowLabel =
     getSystemPreferredTheme() === 'dark' ? 'تاریک' : 'روشن';
 
@@ -202,6 +227,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     false,
     settings.linkOpenBehavior
   );
+
+  const moveModule = (index: number, delta: number) => {
+    const target = index + delta;
+    if (target < 0 || target >= modules.length) return;
+
+    const orderedIds = modules.map((mod) => mod.id);
+    const [moved] = orderedIds.splice(index, 1);
+    if (!moved) return;
+    orderedIds.splice(target, 0, moved);
+    useModulePreferencesStore.getState().reorderModules(orderedIds);
+  };
+
+  if (!isLoaded || !modulesLoaded) {
+    return (
+      <Modal
+        open={open}
+        onClose={onClose}
+        title="تنظیمات عمومی"
+        maxWidthClass="max-w-xl"
+      >
+        <p className="py-6 text-center text-xs text-ink-muted">
+          در حال بارگذاری تنظیمات...
+        </p>
+      </Modal>
+    );
+  }
 
   return (
     <Modal
@@ -362,14 +413,166 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           />
         </section>
 
+        {/* Modules */}
+        <section className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold text-ink">ماژول‌ها</h3>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={async () => {
+                if (await useModulePreferencesStore.getState().reset()) {
+                  toast.info('چیدمان و تنظیمات ماژول‌ها بازنشانی شد.');
+                }
+              }}
+            >
+              بازنشانی چیدمان
+            </Button>
+          </div>
+          <p className="text-[11px] leading-relaxed text-ink-muted">
+            فعال بودن و ترتیب نمایش ماژول‌ها در صفحه شروع را مدیریت کنید.
+          </p>
+
+          <div className="space-y-2">
+            {modules.map((mod, index) => {
+              const preference = preferences.modules[mod.id];
+              const enabled = preference?.enabled ?? mod.defaultEnabled;
+              const parsed = mod.configSchema.safeParse({
+                ...mod.defaultConfig,
+                ...(preference?.config ?? {}),
+              });
+              const configValues = (
+                parsed.success ? parsed.data : mod.defaultConfig
+              ) as Record<string, unknown>;
+
+              return (
+                <div
+                  key={mod.id}
+                  className="rounded-xl border border-border bg-surface-subtle/60 p-3"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-xs font-medium text-ink">
+                          {mod.name}
+                        </span>
+                        <span className="rounded-md border border-border bg-surface px-1.5 py-0.5 text-[10px] font-mono text-ink-muted">
+                          v{mod.version}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-ink-muted">
+                        جایگاه: {SLOT_LABELS[mod.slot] ?? mod.slot}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`انتقال ${mod.name} به بالا`}
+                        disabled={index === 0}
+                        onClick={() => moveModule(index, -1)}
+                        className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface hover:text-ink disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`انتقال ${mod.name} به پایین`}
+                        disabled={index === modules.length - 1}
+                        onClick={() => moveModule(index, 1)}
+                        className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface hover:text-ink disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={enabled}
+                        aria-label={`فعال بودن ${mod.name}`}
+                        onClick={() =>
+                          useModulePreferencesStore
+                            .getState()
+                            .setEnabled(mod.id, !enabled)
+                        }
+                        className={cn(
+                          'relative mr-1 inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer',
+                          enabled
+                            ? 'border-accent bg-accent'
+                            : 'border-border-strong bg-surface'
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            'inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform',
+                            enabled ? '-translate-x-[18px]' : '-translate-x-0.5'
+                          )}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {enabled && mod.configFields?.length ? (
+                    <div className="mt-3 space-y-2 border-t border-border pt-2.5">
+                      {mod.configFields.map((field) => {
+                        if (field.kind === 'boolean') {
+                          return (
+                            <SwitchRow
+                              key={field.key}
+                              label={field.label}
+                              description={field.description ?? ''}
+                              checked={Boolean(configValues[field.key])}
+                              onChange={(value) =>
+                                useModulePreferencesStore
+                                  .getState()
+                                  .updateConfig(mod, {
+                                    [field.key]: value,
+                                  })
+                              }
+                            />
+                          );
+                        }
+
+                        const numeric = Number(configValues[field.key]);
+
+                        return (
+                          <Input
+                            key={field.key}
+                            type="number"
+                            label={field.label}
+                            hint={field.description}
+                            min={field.min}
+                            max={field.max}
+                            value={Number.isFinite(numeric) ? numeric : ''}
+                            onChange={(event) => {
+                              const next = Number(event.target.value);
+                              if (Number.isFinite(next)) {
+                                useModulePreferencesStore
+                                  .getState()
+                                  .updateConfig(mod, {
+                                    [field.key]: next,
+                                  });
+                              }
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-border pt-3">
           <Button
             variant="ghost"
             size="sm"
             onClick={async () => {
-              await resetSettings();
-              toast.info('تنظیمات عمومی به حالت پیش‌فرض بازنشانی شد.');
+              if (await resetSettings()) {
+                toast.info('تنظیمات عمومی به حالت پیش‌فرض بازنشانی شد.');
+              }
             }}
           >
             <RotateCcw className="h-3.5 w-3.5" />

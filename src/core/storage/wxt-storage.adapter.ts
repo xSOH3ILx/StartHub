@@ -13,6 +13,22 @@ interface CreateStorageOptions<T> {
   migrations?: MigrationMap;
 }
 
+function getCorruptBackupKey(key: string): `local:${string}` {
+  const name = key.startsWith('local:') ? key.slice('local:'.length) : key;
+  return `local:${name}.corrupt`;
+}
+
+async function preserveCorruptValue(key: string, raw: unknown): Promise<void> {
+  try {
+    await storage.setItem(getCorruptBackupKey(key), raw);
+    console.error(
+      `[Storage:${key}] Invalid payload preserved at ${getCorruptBackupKey(key)}.`
+    );
+  } catch (error) {
+    console.error(`[Storage:${key}] Failed to preserve invalid payload:`, error);
+  }
+}
+
 export function createWxtStorageAdapter<T>(
   options: CreateStorageOptions<T>
 ): StorageAdapter<T> {
@@ -35,6 +51,7 @@ export function createWxtStorageAdapter<T>(
         const parsed = options.schema.safeParse(raw);
         if (!parsed.success) {
           console.error(`[Storage:${options.key}] Validation failed:`, parsed.error);
+          await preserveCorruptValue(options.key, raw);
           return options.fallback;
         }
         return parsed.data;
@@ -55,6 +72,12 @@ export function createWxtStorageAdapter<T>(
         const parsed = options.schema.safeParse(newVal);
         if (parsed.success) {
           listener(parsed.data);
+        } else {
+          console.error(
+            `[Storage:${options.key}] Invalid watched value:`,
+            parsed.error
+          );
+          void preserveCorruptValue(options.key, newVal);
         }
       });
     },

@@ -5,11 +5,7 @@
  */
 export function getChromiumFaviconUrl(pageUrl: string, size = 64): string | null {
   try {
-    const isFirefox =
-      typeof navigator !== 'undefined' &&
-      navigator.userAgent.toLowerCase().includes('firefox');
-
-    if (isFirefox) {
+    if (import.meta.env.BROWSER === 'firefox') {
       return null;
     }
 
@@ -34,14 +30,7 @@ export function getChromiumFaviconUrl(pageUrl: string, size = 64): string | null
 }
 
 /**
- * Fallback اختیاری برای فایرفاکس: خواندن مستقیم favicon دامنه با تایم‌اوت مرورگر
- * اگر شکست بخورد، کامپوننت SiteFavicon به صورت خودکار Monogram نمایش می‌دهد.
+ * به‌صورت عمدی fallback شبکه‌ای وجود ندارد: درخواست به دامنه‌ی هر بوکمارک
+ * لیست سایت‌های کاربر را به آن دامنه‌ها لو می‌داد. در مرورگرهایی که
+ * favicon API ندارند، Monogram محلی نمایش داده می‌شود.
  */
-export function getDomainFaviconFallback(pageUrl: string): string | null {
-  try {
-    const parsed = new URL(pageUrl);
-    return `${parsed.origin}/favicon.ico`;
-  } catch {
-    return null;
-  }
-}

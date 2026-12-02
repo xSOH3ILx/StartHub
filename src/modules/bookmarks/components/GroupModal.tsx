@@ -23,7 +23,7 @@ interface GroupModalProps {
   editingGroup?: BookmarkGroup | null;
   workspaces?: Workspace[];
   currentWorkspaceId?: string;
-  onSubmit: (draft: GroupDraftInput, targetWorkspaceId?: string) => void;
+  onSubmit: (draft: GroupDraftInput, targetWorkspaceId?: string) => boolean;
 }
 
 export const GroupModal: React.FC<GroupModalProps> = ({
@@ -41,12 +41,12 @@ export const GroupModal: React.FC<GroupModalProps> = ({
   const [targetWorkspaceId, setTargetWorkspaceId] = useState(currentWorkspaceId);
   const [error, setError] = useState('');
 
-  const editingGroupId = editingGroup?.id ?? null;
+  const firstWorkspaceId = workspaces[0]?.id ?? '';
 
   useEffect(() => {
     if (!open) return;
     setError('');
-    setTargetWorkspaceId(currentWorkspaceId || workspaces[0]?.id || '');
+    setTargetWorkspaceId(currentWorkspaceId || firstWorkspaceId);
     if (editingGroup) {
       setTitle(editingGroup.title);
       setColumns(editingGroup.columns);
@@ -56,8 +56,7 @@ export const GroupModal: React.FC<GroupModalProps> = ({
       setColumns(2);
       setAccentColor('#3b82f6');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, editingGroupId, currentWorkspaceId]);
+  }, [open, editingGroup, currentWorkspaceId, firstWorkspaceId]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,11 +65,11 @@ export const GroupModal: React.FC<GroupModalProps> = ({
       setError('نام گروه الزامی است.');
       return;
     }
-    onSubmit(
+    const accepted = onSubmit(
       { title: cleanTitle.slice(0, 60), columns, accentColor },
       targetWorkspaceId || undefined
     );
-    onClose();
+    if (accepted) onClose();
   };
 
   const isMovingWorkspace =

@@ -27,9 +27,25 @@ export interface BrowserImportSummary {
  * خواندن بوکمارک‌های فعلی مرورگر و تبدیل ساختار پوشه‌ها به یک Workspace تمیز
  * هر لینک قبل از ورود با Zod اعتبارسنجی می‌شود تا یک لینک خراب کل ایمپورت را متوقف نکند.
  */
+async function ensureBookmarksPermission(): Promise<void> {
+  const permissions = browser?.permissions;
+  if (!permissions?.request) return;
+
+  // درخواست مستقیم (بدون awaits قبلی) تا user gesture مرورگر حفظ شود؛
+  // اگر دسترسی قبلاً داده شده باشد، بدون پنجره اضافه true برمی‌گردد.
+  const granted = await permissions.request({ permissions: ['bookmarks'] });
+  if (!granted) {
+    throw new Error(
+      'برای ایمپورت، اجازه دسترسی به بوکمارک‌های مرورگر لازم است.'
+    );
+  }
+}
+
 export async function readBrowserBookmarksAsWorkspace(
   existingWorkspaceNames: string[] = []
 ): Promise<BrowserImportSummary> {
+  await ensureBookmarksPermission();
+
   if (!browser?.bookmarks?.getTree) {
     throw new Error('دسترسی به بوکمارک‌های مرورگر در این محیط فعال نیست.');
   }

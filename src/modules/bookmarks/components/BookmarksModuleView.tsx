@@ -75,7 +75,7 @@ function normalizeSearchText(text: string): string {
 
 export const BookmarksModuleView: React.FC<
   ModuleComponentProps<BookmarksModuleConfig>
-> = ({ context, config }) => {
+> = ({ context }) => {
   const {
     data,
     isLoaded,
@@ -97,14 +97,15 @@ export const BookmarksModuleView: React.FC<
     updateItem,
     deleteItem,
     moveItem,
+    restoreItem,
     importBackupData,
     importWorkspace,
     resetToDefaults,
   } = useBookmarksStore();
 
   const { settings } = useAppSettingsStore();
-  const baseShowDomain = settings.showDomainSubtitle ?? config.showDomainSubtitle;
-  const baseDenseMode = settings.denseMode ?? config.denseMode;
+  const baseShowDomain = settings.showDomainSubtitle;
+  const baseDenseMode = settings.denseMode;
 
   // Modal States
   const [siteModalOpen, setSiteModalOpen] = useState(false);
@@ -248,8 +249,9 @@ export const BookmarksModuleView: React.FC<
   );
 
   // جستجوی آنی سراسری بین تمام فضاهای کاری (با اولویت مطلق کد میانبر دقیق)
+  const normalizedSearchQuery = normalizeSearchText(searchQuery);
   const searchResults = useMemo<SearchResultEntry[]>(() => {
-    const q = normalizeSearchText(searchQuery);
+    const q = normalizedSearchQuery;
     if (!q) return [];
 
     const results: SearchResultEntry[] = [];
@@ -290,18 +292,18 @@ export const BookmarksModuleView: React.FC<
     }
 
     return results.sort((a, b) => b.score - a.score);
-  }, [data.workspaces, searchQuery]);
-
-  // ریست کردن ایندکس انتخاب جستجو با تغییر عبارت
-  useEffect(() => {
-    setSelectedSearchIdx(0);
-  }, [searchQuery]);
+  }, [data.workspaces, normalizedSearchQuery]);
 
   // اسکرول خودکار نتیجه انتخاب‌شده با کیبورد به داخل دید
   useEffect(() => {
     const el = searchResultRefs.current[selectedSearchIdx];
     el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [selectedSearchIdx]);
+
+  const handleSearchQueryChange = (value: string) => {
+    setSearchQuery(value);
+    setSelectedSearchIdx(0);
+  };
 
   const handleNavigateSearchResults = (direction: 'up' | 'down') => {
     if (searchResults.length === 0) return;
@@ -326,7 +328,7 @@ export const BookmarksModuleView: React.FC<
     if (openNewTab) {
       window.open(selected.url, '_blank', 'noopener,noreferrer');
       if (settings.clearSearchOnOpen) {
-        setSearchQuery('');
+        handleSearchQueryChange('');
       }
     } else {
       window.location.href = selected.url;
@@ -340,10 +342,11 @@ export const BookmarksModuleView: React.FC<
       const targetWs = data.workspaces.find((w) => w.id === targetWorkspaceId);
       if (!movingGroup || !targetWs) return;
 
-      moveGroupToWorkspace(activeWorkspace.id, targetWorkspaceId, groupId);
-      toast.success(
-        `دسته «${movingGroup.title}» به تب «${targetWs.name}» منتقل شد.`
-      );
+      if (moveGroupToWorkspace(activeWorkspace.id, targetWorkspaceId, groupId)) {
+        toast.success(
+          `دسته «${movingGroup.title}» به تب «${targetWs.name}» منتقل شد.`
+        );
+      }
     },
     [
       activeWorkspace.id,
@@ -443,9 +446,10 @@ export const BookmarksModuleView: React.FC<
         accentColor: '#3b82f6',
         columns: 2,
       });
+      if (!createdGroupId) return;
       setSiteModalGroupId(createdGroupId);
     } else {
-      setSiteModalGroupId(groupId ?? activeWorkspace.groups[0].id);
+      setSiteModalGroupId(groupId ?? activeWorkspace.groups[0]?.id ?? '');
     }
     setEditingSite(null);
     setSiteModalOpen(true);
@@ -458,14 +462,27 @@ export const BookmarksModuleView: React.FC<
   };
 
   const handleDeleteSite = (item: BookmarkItem, groupId: string) => {
-    deleteItem(activeWorkspace.id, groupId, item.id);
-    toast.info(`«${item.title}» حذف شد.`);
+    const group = activeWorkspace.groups.find((entry) => entry.id === groupId);
+    const index = group?.items.findIndex((entry) => entry.id === item.id) ?? -1;
+    const workspaceId = activeWorkspace.id;
+
+    if (!deleteItem(workspaceId, groupId, item.id)) return;
+
+    toast.info(`«${item.title}» حذف شد.`, {
+      label: 'بازگردانی',
+      onClick: () => {
+        if (restoreItem(workspaceId, groupId, item, Math.max(0, index))) {
+          toast.success(`«${item.title}» بازگردانده شد.`);
+        }
+      },
+    });
   };
 
   const handleDeleteGroup = (group: BookmarkGroup) => {
     if (group.items.length === 0) {
-      deleteGroup(activeWorkspace.id, group.id);
-      toast.info(`گروه «${group.title}» حذف شد.`);
+      if (deleteGroup(activeWorkspace.id, group.id)) {
+        toast.info(`گروه «${group.title}» حذف شد.`);
+      }
       return;
     }
 
@@ -473,8 +490,9 @@ export const BookmarksModuleView: React.FC<
       title: 'حذف گروه',
       message: `گروه «${group.title}» شامل ${group.items.length} سایت است. با حذف گروه، تمام سایت‌های داخل آن نیز حذف می‌شوند.`,
       onConfirm: () => {
-        deleteGroup(activeWorkspace.id, group.id);
-        toast.info(`گروه «${group.title}» حذف شد.`);
+        if (deleteGroup(activeWorkspace.id, group.id)) {
+          toast.info(`گروه «${group.title}» حذف شد.`);
+        }
       },
     });
   };
@@ -485,8 +503,9 @@ export const BookmarksModuleView: React.FC<
       title: 'حذف فضای کاری',
       message: `فضای کاری «${ws.name}» (${ws.groups.length} گروه و ${totalSites} سایت) برای همیشه حذف شود؟`,
       onConfirm: () => {
-        deleteWorkspace(ws.id);
-        toast.info(`فضای کاری «${ws.name}» حذف شد.`);
+        if (deleteWorkspace(ws.id)) {
+          toast.info(`فضای کاری «${ws.name}» حذف شد.`);
+        }
       },
     });
   };
@@ -517,7 +536,7 @@ export const BookmarksModuleView: React.FC<
       <CommandBar
         query={searchQuery}
         autoFocusSearch={settings.autoFocusSearch}
-        onQueryChange={setSearchQuery}
+        onQueryChange={handleSearchQueryChange}
         onEnterSubmit={handleOpenSelectedSearchResult}
         onNavigateResults={handleNavigateSearchResults}
         onAddSite={() => openAddSiteModal()}
@@ -528,6 +547,12 @@ export const BookmarksModuleView: React.FC<
         onOpenBackup={() => setBackupModalOpen(true)}
         onOpenSettings={() =>
           context.eventBus.emit('settings:open-requested', undefined)
+        }
+        resultsCount={searchResults.length}
+        activeResultId={
+          searchResults[selectedSearchIdx]
+            ? `search-result-${searchResults[selectedSearchIdx].item.id}`
+            : undefined
         }
         eventBus={context.eventBus}
       />
@@ -562,7 +587,12 @@ export const BookmarksModuleView: React.FC<
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            <div
+              id="search-results"
+              role="listbox"
+              aria-label="نتایج جستجو"
+              className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
+            >
               {searchResults.map(({ item, groupTitle, workspaceName }, idx) => {
                 const effectiveNewTab = resolveOpenInNewTab(
                   item.openInNewTab,
@@ -572,6 +602,9 @@ export const BookmarksModuleView: React.FC<
                 return (
                   <a
                     key={item.id}
+                    id={`search-result-${item.id}`}
+                    role="option"
+                    aria-selected={idx === selectedSearchIdx}
                     ref={(el) => {
                       searchResultRefs.current[idx] = el;
                     }}
@@ -581,7 +614,7 @@ export const BookmarksModuleView: React.FC<
                     onMouseEnter={() => setSelectedSearchIdx(idx)}
                     onClick={() => {
                       if (effectiveNewTab && settings.clearSearchOnOpen) {
-                        setSearchQuery('');
+                        handleSearchQueryChange('');
                       }
                     }}
                     className={
@@ -765,18 +798,20 @@ export const BookmarksModuleView: React.FC<
         editingItem={editingSite?.item ?? null}
         onSubmit={(targetGroupId, draft) => {
           if (editingSite) {
-            updateItem(
+            const updated = updateItem(
               activeWorkspace.id,
               editingSite.groupId,
               targetGroupId,
               editingSite.item.id,
               draft
             );
-            toast.success('تغییرات سایت ذخیره شد.');
-          } else {
-            addItem(activeWorkspace.id, targetGroupId, draft);
-            toast.success(`«${draft.title}» اضافه شد.`);
+            if (updated) toast.success('تغییرات سایت ذخیره شد.');
+            return updated;
           }
+
+          const added = addItem(activeWorkspace.id, targetGroupId, draft);
+          if (added) toast.success(`«${draft.title}» اضافه شد.`);
+          return added !== null;
         }}
       />
 
@@ -791,12 +826,14 @@ export const BookmarksModuleView: React.FC<
           const destWs = data.workspaces.find((w) => w.id === destWorkspaceId);
 
           if (editingGroup) {
-            updateGroup(
+            const updated = updateGroup(
               activeWorkspace.id,
               editingGroup.id,
               draft,
               destWorkspaceId
             );
+            if (!updated) return false;
+
             if (destWorkspaceId !== activeWorkspace.id && destWs) {
               toast.success(
                 `دسته «${draft.title}» به تب «${destWs.name}» منتقل و ذخیره شد.`
@@ -804,16 +841,20 @@ export const BookmarksModuleView: React.FC<
             } else {
               toast.success('گروه به‌روزرسانی شد.');
             }
-          } else {
-            addGroup(destWorkspaceId, draft);
-            if (destWorkspaceId !== activeWorkspace.id && destWs) {
-              toast.success(
-                `گروه «${draft.title}» در تب «${destWs.name}» ساخته شد.`
-              );
-            } else {
-              toast.success(`گروه «${draft.title}» ساخته شد.`);
-            }
+            return true;
           }
+
+          const created = addGroup(destWorkspaceId, draft);
+          if (!created) return false;
+
+          if (destWorkspaceId !== activeWorkspace.id && destWs) {
+            toast.success(
+              `گروه «${draft.title}» در تب «${destWs.name}» ساخته شد.`
+            );
+          } else {
+            toast.success(`گروه «${draft.title}» ساخته شد.`);
+          }
+          return true;
         }}
       />
 
@@ -825,15 +866,18 @@ export const BookmarksModuleView: React.FC<
         totalWorkspaces={data.workspaces.length}
         onSubmit={(draft, targetIndex) => {
           if (editingWs) {
-            updateWorkspace(editingWs.id, draft);
+            if (!updateWorkspace(editingWs.id, draft)) return false;
             if (targetIndex !== undefined && targetIndex !== editingWsIndex) {
-              moveWorkspaceToIndex(editingWs.id, targetIndex);
+              if (!moveWorkspaceToIndex(editingWs.id, targetIndex)) return false;
             }
             toast.success('تنظیمات تب ذخیره شد.');
-          } else {
-            addWorkspace(draft);
-            toast.success(`تب «${draft.name}» ساخته شد.`);
+            return true;
           }
+
+          const created = addWorkspace(draft);
+          if (!created) return false;
+          toast.success(`تب «${draft.name}» ساخته شد.`);
+          return true;
         }}
       />
 

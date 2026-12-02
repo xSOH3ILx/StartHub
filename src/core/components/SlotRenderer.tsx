@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ModuleContext, ModuleSlot } from '../contracts/module';
+import { useModulePreferencesStore } from '../preferences/store';
 import { moduleRegistry } from '../registry/module-registry';
 import { ModuleErrorBoundary } from './ModuleErrorBoundary';
 
@@ -14,7 +15,11 @@ export const SlotRenderer: React.FC<SlotRendererProps> = ({
   context,
   className,
 }) => {
-  const modules = moduleRegistry.getBySlot(slot);
+  const { isEnabled, getOrder, getConfig } = useModulePreferencesStore();
+  const modules = moduleRegistry
+    .getBySlot(slot)
+    .filter((mod) => isEnabled(mod))
+    .sort((a, b) => getOrder(a) - getOrder(b));
 
   if (modules.length === 0) {
     return null;
@@ -24,8 +29,7 @@ export const SlotRenderer: React.FC<SlotRendererProps> = ({
     <div data-slot={slot} className={className}>
       {modules.map((mod) => {
         const Component = mod.Component;
-        const resolvedConfig =
-          moduleRegistry.getConfig(mod.id) ?? mod.defaultConfig;
+        const resolvedConfig = getConfig(mod) ?? mod.defaultConfig;
         return (
           <ModuleErrorBoundary
             key={mod.id}

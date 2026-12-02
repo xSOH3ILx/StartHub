@@ -50,7 +50,7 @@ interface WorkspaceModalProps {
   editingWorkspace?: Workspace | null;
   currentIndex?: number;
   totalWorkspaces?: number;
-  onSubmit: (draft: WorkspaceDraftInput, targetIndex?: number) => void;
+  onSubmit: (draft: WorkspaceDraftInput, targetIndex?: number) => boolean;
 }
 
 export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
@@ -71,8 +71,6 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
     useState<WorkspaceDomainVisibility>('inherit');
   const [positionIdx, setPositionIdx] = useState(0);
   const [error, setError] = useState('');
-
-  const editingWsId = editingWorkspace?.id ?? null;
 
   useEffect(() => {
     if (!open) return;
@@ -96,8 +94,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
       setDomainSubtitle('inherit');
       setPositionIdx(0);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, editingWsId, currentIndex]);
+  }, [open, editingWorkspace, currentIndex]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,7 +104,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
       return;
     }
 
-    onSubmit(
+    const accepted = onSubmit(
       {
         name: cleanName.slice(0, 40),
         description: description.trim().slice(0, 120) || undefined,
@@ -119,7 +116,8 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
       },
       editingWorkspace ? positionIdx : undefined
     );
-    onClose();
+
+    if (accepted) onClose();
   };
 
   return (

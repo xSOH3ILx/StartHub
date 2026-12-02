@@ -32,7 +32,7 @@ class ModuleRegistry {
 
   getBySlot(slot: ModuleSlot): DashboardModule<any>[] {
     return Array.from(this.modules.values())
-      .filter((mod) => mod.slot === slot && mod.defaultEnabled)
+      .filter((mod) => mod.slot === slot)
       .sort((a, b) => a.defaultOrder - b.defaultOrder);
   }
 

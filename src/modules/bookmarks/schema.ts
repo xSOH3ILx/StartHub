@@ -68,6 +68,8 @@ export const BookmarksStoreSchema = z
     schemaVersion: z.literal(BOOKMARKS_SCHEMA_VERSION),
     activeWorkspaceId: z.string().min(1),
     workspaces: z.array(WorkspaceSchema).min(1),
+    /** شناسه یکتای هر تغییر؛ برای همگام‌سازی بین تب‌ها و rollback دقیق */
+    commitId: z.string().min(1).default('legacy'),
     updatedAt: z.string().datetime(),
   })
   .superRefine((data, ctx) => {
@@ -127,10 +129,11 @@ export const BookmarksBackupSchema = z.object({
   payload: BookmarksStoreSchema,
 });
 
-export const BookmarksModuleConfigSchema = z.object({
-  showDomainSubtitle: z.boolean().default(true),
-  denseMode: z.boolean().default(false),
-});
+/**
+ * تنظیمات نمایش (دامنه/تراکم) در تنظیمات عمومی برنامه اعمال می‌شوند؛
+ * این ماژول فعلاً config اختصاصی ندارد.
+ */
+export const BookmarksModuleConfigSchema = z.object({});
 
 export type SiteIcon = z.infer<typeof SiteIconSchema>;
 export type BookmarkItem = z.infer<typeof BookmarkItemSchema>;

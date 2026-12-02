@@ -1,7 +1,9 @@
 import { browser } from 'wxt/browser';
 import type { GitHubReleaseAsset } from './schema';
 
-const FALLBACK_VERSION = '1.3.0';
+// منبع واحد نسخه، manifest مرورگر است؛ این مقدار فقط در محیط تست/غیرافزونه‌ای
+// استفاده می‌شود و نباید با package.json هم‌گام نگه داشته شود.
+const UNKNOWN_VERSION = '0.0.0';
 
 /**
  * استخراج نسخه فعلی افزونه از مانیفست مرورگر
@@ -9,9 +11,9 @@ const FALLBACK_VERSION = '1.3.0';
 export function getCurrentExtensionVersion(): string {
   try {
     const version = browser?.runtime?.getManifest?.().version;
-    return version ? normalizeVersion(version) : FALLBACK_VERSION;
+    return version ? normalizeVersion(version) : UNKNOWN_VERSION;
   } catch {
-    return FALLBACK_VERSION;
+    return UNKNOWN_VERSION;
   }
 }
 
@@ -55,10 +57,7 @@ export function isNewerVersion(candidate: string, current: string): boolean {
 }
 
 export function isFirefoxBrowser(): boolean {
-  return (
-    typeof navigator !== 'undefined' &&
-    navigator.userAgent.toLowerCase().includes('firefox')
-  );
+  return import.meta.env.BROWSER === 'firefox';
 }
 
 /**

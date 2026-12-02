@@ -16,10 +16,7 @@ export const bookmarksModule: DashboardModule<BookmarksModuleConfig> = {
   defaultEnabled: true,
   defaultOrder: 10,
   configSchema: BookmarksModuleConfigSchema,
-  defaultConfig: {
-    showDomainSubtitle: true,
-    denseMode: false,
-  },
+  defaultConfig: {},
   Component: BookmarksModuleView,
 
   async onInit() {
@@ -29,5 +26,6 @@ export const bookmarksModule: DashboardModule<BookmarksModuleConfig> = {
   onDestroy() {
     unsubscribeStorage?.();
     unsubscribeStorage = null;
+    void useBookmarksStore.getState().flushPersistence();
   },
 };

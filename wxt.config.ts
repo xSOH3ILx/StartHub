@@ -11,7 +11,7 @@ export default defineConfig({
       plugins: [tailwindcss()],
     }) as WxtViteConfig,
   manifest: ({ browser }) => {
-    const basePermissions = ['storage', 'bookmarks', 'unlimitedStorage'];
+    const basePermissions = ['storage', 'unlimitedStorage', 'alarms'];
 
     return {
       name: 'StartHub',
@@ -26,6 +26,8 @@ export default defineConfig({
         browser === 'firefox'
           ? basePermissions
           : [...basePermissions, 'favicon'],
+      // فقط هنگام «ایمپورت از مرورگر» و با اجازه کاربر درخواست می‌شود
+      optional_permissions: ['bookmarks'],
       host_permissions: ['https://api.github.com/*'],
       ...(browser === 'firefox'
         ? {

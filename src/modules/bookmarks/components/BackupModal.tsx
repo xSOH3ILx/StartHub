@@ -7,10 +7,8 @@ import {
   RotateCcw,
   Upload,
 } from 'lucide-react';
-import type {
-  EventBus,
-  UpdateCheckStatusPayload,
-} from '../../../core/contracts/events';
+import type { EventBus } from '../../../core/contracts/events';
+import type { UpdateCheckStatusPayload } from '../../updater/events';
 import { Button } from '../../../shared/ui/Button';
 import { Modal } from '../../../shared/ui/Modal';
 import { toast } from '../../../shared/ui/Toast';
@@ -26,9 +24,12 @@ interface BackupModalProps {
   onClose: () => void;
   data: BookmarksStoreData;
   eventBus: EventBus;
-  onImportBackup: (incoming: BookmarksStoreData, mode: 'replace' | 'merge') => void;
-  onImportBrowserWorkspace: (workspace: Workspace) => void;
-  onResetDefaults: () => Promise<void>;
+  onImportBackup: (
+    incoming: BookmarksStoreData,
+    mode: 'replace' | 'merge'
+  ) => boolean;
+  onImportBrowserWorkspace: (workspace: Workspace) => boolean;
+  onResetDefaults: () => Promise<boolean>;
 }
 
 export const BackupModal: React.FC<BackupModalProps> = ({
@@ -78,7 +79,8 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         toast.error(result.error);
         return;
       }
-      onImportBackup(result.data, importMode);
+      if (!onImportBackup(result.data, importMode)) return;
+
       toast.success(
         importMode === 'replace'
           ? 'داده‌های بکاپ با موفقیت جایگزین شدند.'
@@ -101,7 +103,8 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         toast.info('بوکمارک معتبری در مرورگر پیدا نشد.');
         return;
       }
-      onImportBrowserWorkspace(summary.workspace);
+      if (!onImportBrowserWorkspace(summary.workspace)) return;
+
       const skippedNote =
         summary.skippedItems > 0
           ? ` (${summary.skippedItems} لینک غیرمعتبر رد شد)`
@@ -121,9 +124,9 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
   const handleReset = async () => {
     try {
-      await onResetDefaults();
+      if (!(await onResetDefaults())) return;
       setConfirmReset(false);
-      toast.info('تنظیمات به حالت پیش‌فرض بازنشانی شد.');
+      toast.info('بوکمارک‌ها به حالت پیش‌فرض بازنشانی شد.');
       onClose();
     } catch {
       toast.error('بازنشانی داده‌ها ناموفق بود.');

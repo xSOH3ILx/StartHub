@@ -26,7 +26,7 @@ interface SiteModalProps {
   groups: BookmarkGroup[];
   initialGroupId: string;
   editingItem?: BookmarkItem | null;
-  onSubmit: (targetGroupId: string, draft: SiteDraftInput) => void;
+  onSubmit: (targetGroupId: string, draft: SiteDraftInput) => boolean;
 }
 
 export const SiteModal: React.FC<SiteModalProps> = ({
@@ -56,12 +56,12 @@ export const SiteModal: React.FC<SiteModalProps> = ({
   const [monogramColor, setMonogramColor] = useState('#2563eb');
   const [error, setError] = useState('');
 
-  const editingItemId = editingItem?.id ?? null;
+  const firstGroupId = groups[0]?.id ?? '';
 
   useEffect(() => {
     if (!open) return;
     setError('');
-    setGroupId(initialGroupId || groups[0]?.id || '');
+    setGroupId(initialGroupId || firstGroupId);
 
     if (editingItem) {
       setTitle(editingItem.title);
@@ -92,8 +92,7 @@ export const SiteModal: React.FC<SiteModalProps> = ({
       setLucideName('Globe');
       setMonogramColor('#2563eb');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, editingItemId, initialGroupId]);
+  }, [open, editingItem, initialGroupId, firstGroupId]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,7 +136,7 @@ export const SiteModal: React.FC<SiteModalProps> = ({
       .filter(Boolean)
       .slice(0, 20);
 
-    onSubmit(groupId, {
+    const accepted = onSubmit(groupId, {
       title: cleanTitle,
       url: normalized,
       description: description.trim().slice(0, 160) || undefined,
@@ -146,7 +145,8 @@ export const SiteModal: React.FC<SiteModalProps> = ({
       shortcut: shortcut.trim().slice(0, 10) || undefined,
       openInNewTab,
     });
-    onClose();
+
+    if (accepted) onClose();
   };
 
   return (

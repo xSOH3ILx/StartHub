@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { createId } from '../../shared/utils/id';
 import { createWxtStorageAdapter } from '../storage/wxt-storage.adapter';
 import {
   AppSettingsSchema,
@@ -22,7 +23,7 @@ const settingsRepository = createWxtStorageAdapter<AppSettingsData>({
 });
 
 export type AppSettingsPatch = Partial<
-  Omit<AppSettingsData, 'schemaVersion' | 'updatedAt'>
+  Omit<AppSettingsData, 'schemaVersion' | 'updatedAt' | 'commitId'>
 >;
 
 interface AppSettingsState {
@@ -31,11 +32,12 @@ interface AppSettingsState {
   isLoaded: boolean;
 
   hydrate: () => Promise<() => void>;
-  updateSettings: (patch: AppSettingsPatch) => void;
-  resetSettings: () => Promise<void>;
+  updateSettings: (patch: AppSettingsPatch) => boolean;
+  resetSettings: () => Promise<boolean>;
+  flushPersistence: () => Promise<boolean>;
 }
 
-let writeQueue: Promise<void> = Promise.resolve();
+let writeQueue: Promise<boolean> = Promise.resolve(true);
 
 function getInitialSettings(): AppSettingsData {
   const defaults = createDefaultAppSettings();
@@ -46,35 +48,63 @@ function getInitialSettings(): AppSettingsData {
 }
 
 export const useAppSettingsStore = create<AppSettingsState>((set, get) => {
-  const commit = (nextRaw: AppSettingsData) => {
+  const selfCommits = new Set<string>();
+  let localMutations = 0;
+
+  const rememberSelfCommit = (commitId: string) => {
+    selfCommits.add(commitId);
+    if (selfCommits.size > 100) {
+      const oldest = selfCommits.values().next().value;
+      if (oldest) selfCommits.delete(oldest);
+    }
+  };
+
+  const persist = (
+    validated: AppSettingsData,
+    previous: AppSettingsData
+  ): Promise<boolean> => {
+    writeQueue = writeQueue
+      .catch(() => false)
+      .then(async () => {
+        try {
+          await settingsRepository.set(validated);
+          return true;
+        } catch (error) {
+          console.error('[AppSettingsStore] Persist failed:', error);
+          if (get().settings.commitId === validated.commitId) {
+            const fallbackResolved = applyThemeToDom(previous.theme);
+            set({ settings: previous, resolvedTheme: fallbackResolved });
+          }
+          return false;
+        }
+      });
+
+    return writeQueue;
+  };
+
+  const commit = (nextRaw: AppSettingsData): boolean => {
     const previous = get().settings;
     const candidate: AppSettingsData = {
       ...nextRaw,
+      commitId: createId('commit'),
       updatedAt: new Date().toISOString(),
     };
     const parsed = AppSettingsSchema.safeParse(candidate);
     if (!parsed.success) {
-      console.error('[AppSettingsStore] Invalid settings update:', parsed.error);
-      return;
+      console.error(
+        '[AppSettingsStore] Invalid settings update:',
+        parsed.error
+      );
+      return false;
     }
 
     const validated = parsed.data;
+    localMutations += 1;
+    rememberSelfCommit(validated.commitId);
     const resolvedTheme = applyThemeToDom(validated.theme);
     set({ settings: validated, resolvedTheme });
-
-    writeQueue = writeQueue
-      .catch(() => {})
-      .then(async () => {
-        try {
-          await settingsRepository.set(validated);
-        } catch (err) {
-          console.error('[AppSettingsStore] Persist failed:', err);
-          if (get().settings.updatedAt === validated.updatedAt) {
-            const fallbackResolved = applyThemeToDom(previous.theme);
-            set({ settings: previous, resolvedTheme: fallbackResolved });
-          }
-        }
-      });
+    void persist(validated, previous);
+    return true;
   };
 
   return {
@@ -83,15 +113,23 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => {
     isLoaded: false,
 
     hydrate: async () => {
+      const mutationsBeforeRead = localMutations;
       const stored = await settingsRepository.get();
-      const resolvedTheme = applyThemeToDom(stored.theme);
-      set({ settings: stored, resolvedTheme, isLoaded: true });
+
+      // تغییر کاربر پیش از پایان خواندن استوریج نباید بازنویسی شود
+      if (localMutations === mutationsBeforeRead) {
+        const resolvedTheme = applyThemeToDom(stored.theme);
+        set({ settings: stored, resolvedTheme, isLoaded: true });
+      } else {
+        set({ isLoaded: true });
+      }
 
       const unsubStorage = settingsRepository.subscribe((fresh) => {
-        if (fresh.updatedAt !== get().settings.updatedAt) {
-          const nextResolved = applyThemeToDom(fresh.theme);
-          set({ settings: fresh, resolvedTheme: nextResolved, isLoaded: true });
-        }
+        if (selfCommits.has(fresh.commitId)) return;
+        if (fresh.commitId === get().settings.commitId) return;
+
+        const nextResolved = applyThemeToDom(fresh.theme);
+        set({ settings: fresh, resolvedTheme: nextResolved, isLoaded: true });
       });
 
       const unsubSystem = subscribeSystemThemeChange(() => {
@@ -110,19 +148,19 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => {
 
     updateSettings: (patch) => {
       const current = get().settings;
-      commit({ ...current, ...patch });
+      return commit({ ...current, ...patch });
     },
 
     resetSettings: async () => {
+      const previous = get().settings;
       const fresh = createDefaultAppSettings();
+      localMutations += 1;
+      rememberSelfCommit(fresh.commitId);
       const resolvedTheme = applyThemeToDom(fresh.theme);
       set({ settings: fresh, resolvedTheme });
-      writeQueue = writeQueue
-        .catch(() => {})
-        .then(async () => {
-          await settingsRepository.set(fresh);
-        });
-      await writeQueue;
+      return persist(fresh, previous);
     },
+
+    flushPersistence: () => writeQueue,
   };
 });
