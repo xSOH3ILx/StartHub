@@ -181,3 +181,13 @@ export const Modal: React.FC<ModalProps> = ({
     </div>
   );
 };
+
+export function LoadingModal({ title, onClose }: Pick<ModalProps, 'title' | 'onClose'>) {
+  return (
+    <Modal open onClose={onClose} title={title} maxWidthClass="max-w-sm">
+      <p role="status" className="py-2 text-sm text-ink-muted">
+        در حال بارگذاری…
+      </p>
+    </Modal>
+  );
+}

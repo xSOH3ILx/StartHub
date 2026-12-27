@@ -26,6 +26,5 @@ export const bookmarksModule: DashboardModule<BookmarksModuleConfig> = {
   onDestroy() {
     unsubscribeStorage?.();
     unsubscribeStorage = null;
-    void useBookmarksStore.getState().flushPersistence();
   },
 };

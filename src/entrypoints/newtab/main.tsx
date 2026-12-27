@@ -35,7 +35,8 @@ moduleRegistry.register(bookmarksModule);
 void moduleRegistry.initAll({ eventBus: appEventBus });
 
 // پاکسازی منابع و اشتراک‌ها هنگام بسته شدن تب
-window.addEventListener('pagehide', () => {
+window.addEventListener('pagehide', (event) => {
+  if (event.persisted) return;
   unsubSettings?.();
   unsubSettings = null;
   unsubPreferences?.();

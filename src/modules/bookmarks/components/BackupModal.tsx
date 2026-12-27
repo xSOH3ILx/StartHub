@@ -1,22 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  BookmarkPlus,
-  Download,
-  ExternalLink,
-  RefreshCw,
-  RotateCcw,
-  Upload,
-} from 'lucide-react';
+import { BookmarkPlus, Download, ExternalLink, RefreshCw, RotateCcw, Upload } from 'lucide-react';
 import type { EventBus } from '../../../core/contracts/events';
 import type { UpdateCheckStatusPayload } from '../../updater/events';
 import { Button } from '../../../shared/ui/Button';
 import { Modal } from '../../../shared/ui/Modal';
 import { toast } from '../../../shared/ui/Toast';
 import type { BookmarksStoreData, Workspace } from '../schema';
-import {
-  exportBookmarksBackup,
-  parseBookmarksBackup,
-} from '../services/backup.service';
+import { exportBookmarksBackup, parseBookmarksBackup } from '../services/backup.service';
 import { readBrowserBookmarksAsWorkspace } from '../services/browser-import.service';
 
 interface BackupModalProps {
@@ -24,11 +14,8 @@ interface BackupModalProps {
   onClose: () => void;
   data: BookmarksStoreData;
   eventBus: EventBus;
-  onImportBackup: (
-    incoming: BookmarksStoreData,
-    mode: 'replace' | 'merge'
-  ) => boolean;
-  onImportBrowserWorkspace: (workspace: Workspace) => boolean;
+  onImportBackup: (incoming: BookmarksStoreData, mode: 'replace' | 'merge') => Promise<boolean>;
+  onImportBrowserWorkspace: (workspace: Workspace) => Promise<boolean>;
   onResetDefaults: () => Promise<boolean>;
 }
 
@@ -43,11 +30,15 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importMode, setImportMode] = useState<'replace' | 'merge'>('merge');
+  const [pending, setPending] = useState<{
+    data: BookmarksStoreData;
+    name: string;
+    remoteIcons: number;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
   const [importingBrowser, setImportingBrowser] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [updateInfo, setUpdateInfo] = useState<UpdateCheckStatusPayload | null>(
-    null
-  );
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckStatusPayload | null>(null);
 
   useEffect(() => {
     const unsub = eventBus.on('updater:status-changed', (payload) => {
@@ -79,18 +70,35 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         toast.error(result.error);
         return;
       }
-      if (!onImportBackup(result.data, importMode)) return;
-
-      toast.success(
-        importMode === 'replace'
-          ? 'داده‌های بکاپ با موفقیت جایگزین شدند.'
-          : 'فضاهای کاری فایل بکاپ با موفقیت ادغام شدند.'
-      );
-      onClose();
+      let remoteIcons = 0;
+      for (const workspace of result.data.workspaces) {
+        for (const group of workspace.groups) {
+          for (const item of group.items) {
+            if (item.icon.type === 'url') remoteIcons++;
+          }
+        }
+      }
+      setPending({ data: result.data, name: file.name, remoteIcons });
     } catch {
       toast.error('خواندن فایل انتخاب‌شده ناموفق بود.');
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const confirmImport = async () => {
+    if (!pending || busy) return;
+    setBusy(true);
+    try {
+      if (!(await onImportBackup(pending.data, importMode))) return;
+      toast.success(
+        importMode === 'replace' ? 'بوکمارک‌ها جایگزین شدند.' : 'فضاهای کاری اضافه شدند.'
+      );
+      onClose();
+    } catch {
+      toast.error('بازیابی انجام نشد. دوباره تلاش کنید.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -103,20 +111,16 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         toast.info('بوکمارک معتبری در مرورگر پیدا نشد.');
         return;
       }
-      if (!onImportBrowserWorkspace(summary.workspace)) return;
+      if (!(await onImportBrowserWorkspace(summary.workspace))) return;
 
       const skippedNote =
-        summary.skippedItems > 0
-          ? ` (${summary.skippedItems} لینک غیرمعتبر رد شد)`
-          : '';
+        summary.skippedItems > 0 ? ` (${summary.skippedItems} لینک غیرمعتبر رد شد)` : '';
       toast.success(
         `${summary.totalItems} سایت در ${summary.totalGroups} گروه ایمپورت شد${skippedNote}.`
       );
       onClose();
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : 'خطا در خواندن بوکمارک‌های مرورگر.'
-      );
+      toast.error(err instanceof Error ? err.message : 'خطا در خواندن بوکمارک‌های مرورگر.');
     } finally {
       setImportingBrowser(false);
     }
@@ -133,6 +137,51 @@ export const BackupModal: React.FC<BackupModalProps> = ({
     }
   };
 
+  if (pending) {
+    return (
+      <Modal
+        key="review"
+        open={open}
+        title="تأیید بازیابی"
+        onClose={() => {
+          if (!busy) setPending(null);
+        }}
+      >
+        <div className="space-y-4 text-sm leading-7">
+          <p>
+            فایل <bdi className="wrap-anywhere">{pending.name}</bdi> شامل{' '}
+            {pending.data.workspaces.length.toLocaleString('fa-IR')} فضای کاری است.
+          </p>
+          {importMode === 'replace' ? (
+            <p className="text-danger-icon">
+              همهٔ بوکمارک‌های فعلی حذف می‌شوند و محتوای فایل جای آن‌ها را می‌گیرد.
+            </p>
+          ) : (
+            <p>فضاهای کاری فایل به بوکمارک‌های فعلی اضافه می‌شوند.</p>
+          )}
+          {pending.remoteIcons > 0 && (
+            <p>
+              {pending.remoteIcons.toLocaleString('fa-IR')} آیکون از نشانی خارجی بارگذاری می‌شود. فقط
+              فایل مورد اعتماد را بازیابی کنید.
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button disabled={busy} onClick={() => setPending(null)}>
+              لغو
+            </Button>
+            <Button
+              disabled={busy}
+              variant={importMode === 'replace' ? 'danger' : 'primary'}
+              onClick={confirmImport}
+            >
+              {importMode === 'replace' ? 'حذف و جایگزینی' : 'تأیید ادغام'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       open={open}
@@ -140,15 +189,13 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         setConfirmReset(false);
         onClose();
       }}
-      title="بکاپ، بازیابی و ایمپورت"
-      description="تمام فایل‌های ورودی پیش از اعمال با Zod اعتبارسنجی می‌شوند."
+      title="پشتیبان‌گیری و درون‌ریزی"
+      description="پیش از بازیابی، فایل بررسی می‌شود و می‌توانید تغییرات را تأیید یا لغو کنید."
     >
       <div className="space-y-4">
         {/* Export Section */}
         <div className="rounded-xl border border-border bg-surface-subtle/60 p-4">
-          <h3 className="text-sm font-semibold text-ink">
-            خروجی بکاپ (Export JSON)
-          </h3>
+          <h3 className="text-sm font-semibold text-ink">ذخیرهٔ نسخهٔ پشتیبان</h3>
           <p className="mt-1 text-xs text-ink-muted">
             تمام فضاهای کاری، گروه‌ها و سایت‌ها در یک فایل استاندارد JSON ذخیره می‌شوند.
           </p>
@@ -162,9 +209,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
         {/* Import JSON Section */}
         <div className="rounded-xl border border-border bg-surface-subtle/60 p-4">
-          <h3 className="text-sm font-semibold text-ink">
-            بازیابی از فایل (Import JSON)
-          </h3>
+          <h3 className="text-sm font-semibold text-ink">بازیابی از فایل JSON</h3>
           <div className="mt-2.5 flex items-center gap-4 text-xs text-ink-secondary">
             <label className="flex items-center gap-1.5 cursor-pointer">
               <input
@@ -197,11 +242,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
           />
 
           <div className="mt-3">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => fileInputRef.current?.click()}
-            >
+            <Button variant="secondary" size="sm" onClick={() => fileInputRef.current?.click()}>
               <Upload className="h-3.5 w-3.5" />
               انتخاب فایل JSON
             </Button>
@@ -210,9 +251,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
         {/* Browser Bookmarks Import */}
         <div className="rounded-xl border border-border bg-surface-subtle/60 p-4">
-          <h3 className="text-sm font-semibold text-ink">
-            ایمپورت از بوکمارک‌های مرورگر
-          </h3>
+          <h3 className="text-sm font-semibold text-ink">ایمپورت از بوکمارک‌های مرورگر</h3>
           <p className="mt-1 text-xs text-ink-muted">
             پوشه‌های بوکمارک فعلی مرورگر شما را خوانده و در یک فضای کاری جدید اضافه می‌کند.
           </p>
@@ -234,9 +273,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold text-ink">
-                  نسخه StartHub و بررسی آپدیت
-                </h3>
+                <h3 className="text-sm font-semibold text-ink">نسخه StartHub و بررسی آپدیت</h3>
                 {updateInfo?.currentVersion && (
                   <span
                     dir="ltr"
@@ -252,15 +289,14 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                   : updateInfo?.status === 'available' && updateInfo.latestVersion
                     ? `نسخه جدید v${updateInfo.latestVersion} روی گیتهاب منتشر شده است.`
                     : updateInfo?.status === 'error'
-                      ? updateInfo.errorMessage ?? 'خطا در بررسی آپدیت.'
+                      ? (updateInfo.errorMessage ?? 'خطا در بررسی آپدیت.')
                       : updateInfo?.status === 'up-to-date'
                         ? 'شما از آخرین نسخه منتشرشده استفاده می‌کنید.'
                         : 'بررسی خودکار انتشارهای جدید از مخزن گیتهاب.'}
               </p>
               {updateInfo?.lastCheckedAt && (
                 <p className="mt-1 text-[11px] text-ink-faint">
-                  آخرین بررسی:{' '}
-                  {new Date(updateInfo.lastCheckedAt).toLocaleString('fa-IR')}
+                  آخرین بررسی: {new Date(updateInfo.lastCheckedAt).toLocaleString('fa-IR')}
                 </p>
               )}
             </div>
@@ -270,20 +306,14 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                 variant="secondary"
                 size="sm"
                 disabled={updateInfo?.status === 'checking'}
-                onClick={() =>
-                  eventBus.emit('updater:check-requested', undefined)
-                }
+                onClick={() => eventBus.emit('updater:check-requested', undefined)}
               >
                 <RefreshCw
                   className={
-                    updateInfo?.status === 'checking'
-                      ? 'h-3.5 w-3.5 animate-spin'
-                      : 'h-3.5 w-3.5'
+                    updateInfo?.status === 'checking' ? 'h-3.5 w-3.5 animate-spin' : 'h-3.5 w-3.5'
                   }
                 />
-                {updateInfo?.status === 'checking'
-                  ? 'در حال بررسی...'
-                  : 'بررسی آپدیت'}
+                {updateInfo?.status === 'checking' ? 'در حال بررسی...' : 'بررسی آپدیت'}
               </Button>
 
               {updateInfo?.status === 'available' && updateInfo.downloadUrl && (
@@ -305,29 +335,19 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         <div className="rounded-xl border border-danger-border bg-danger-bg p-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h3 className="text-xs font-semibold text-danger-ink">
-                بازنشانی به حالت اولیه
-              </h3>
+              <h3 className="text-xs font-semibold text-danger-ink">بازنشانی به حالت اولیه</h3>
               <p className="mt-0.5 text-[11px] text-danger-ink/80">
                 همه لینک‌های فعلی پاک شده و دیتای نمونه جایگزین می‌شود.
               </p>
             </div>
             {!confirmReset ? (
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => setConfirmReset(true)}
-              >
+              <Button variant="danger" size="sm" onClick={() => setConfirmReset(true)}>
                 <RotateCcw className="h-3.5 w-3.5" />
                 بازنشانی
               </Button>
             ) : (
               <div className="flex items-center gap-1.5">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setConfirmReset(false)}
-                >
+                <Button variant="ghost" size="sm" onClick={() => setConfirmReset(false)}>
                   لغو
                 </Button>
                 <Button variant="danger" size="sm" onClick={handleReset}>

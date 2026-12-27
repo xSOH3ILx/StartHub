@@ -3,7 +3,7 @@ import { getLucideIcon } from '../../../shared/ui/IconMap';
 import { cn } from '../../../shared/utils/cn';
 import { generateMonogramColor, getInitials } from '../../../shared/utils/url';
 import type { SiteIcon } from '../schema';
-import { getChromiumFaviconUrl } from '../services/favicon.service';
+import { getBundledBrand, getChromiumFaviconUrl, isPlaceholder } from '../services/favicon.service';
 
 interface SiteFaviconProps {
   title: string;
@@ -12,103 +12,16 @@ interface SiteFaviconProps {
   size?: 'sm' | 'md';
 }
 
-interface FaviconImageBoxProps {
-  title: string;
-  url: string;
-  primarySrc: string;
-  fallbackSrc: string | null;
-  monogramBg: string;
-  boxClass: string;
-  imgClass: string;
-}
-
-const FaviconImageBox: React.FC<FaviconImageBoxProps> = ({
-  title,
-  primarySrc,
-  fallbackSrc,
-  monogramBg,
-  boxClass,
-  imgClass,
-}) => {
-  const [stage, setStage] = useState<'primary' | 'fallback' | 'monogram'>(
-    'primary'
-  );
-
-  const activeSrc =
-    stage === 'primary'
-      ? primarySrc
-      : stage === 'fallback'
-        ? fallbackSrc
-        : null;
-
-  if (!activeSrc) {
-    return (
-      <div
-        className={cn(
-          'flex shrink-0 items-center justify-center font-bold text-white shadow-inner select-none',
-          boxClass
-        )}
-        style={{ backgroundColor: monogramBg }}
-      >
-        {getInitials(title)}
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className={cn(
-        'flex shrink-0 items-center justify-center border border-border bg-surface-subtle overflow-hidden',
-        boxClass
-      )}
-    >
-      <img
-        src={activeSrc}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        className={cn('object-contain', imgClass)}
-        onLoad={(e) => {
-          if (e.currentTarget.naturalWidth === 0) {
-            if (stage === 'primary' && fallbackSrc) {
-              setStage('fallback');
-            } else {
-              setStage('monogram');
-            }
-          }
-        }}
-        onError={() => {
-          if (stage === 'primary' && fallbackSrc) {
-            setStage('fallback');
-          } else {
-            setStage('monogram');
-          }
-        }}
-      />
-    </div>
-  );
-};
-
-export const SiteFavicon: React.FC<SiteFaviconProps> = ({
-  title,
-  url,
-  icon,
-  size = 'md',
-}) => {
-  const boxClass =
-    size === 'sm' ? 'h-7 w-7 rounded-lg text-[11px]' : 'h-9 w-9 rounded-xl text-xs';
+const SiteIconContent: React.FC<SiteFaviconProps> = ({ title, url, icon, size = 'md' }) => {
+  const boxClass = size === 'sm' ? 'h-7 w-7 rounded-lg text-[11px]' : 'site-icon h-9 w-9 rounded-xl text-xs';
   const imgClass = size === 'sm' ? 'h-4 w-4' : 'h-5 w-5';
 
-  const { primarySrc, fallbackSrc } = useMemo(() => {
-    if (icon.type === 'url') {
-      return { primarySrc: icon.src, fallbackSrc: null };
-    }
-    if (icon.type === 'auto') {
-      const chromium = getChromiumFaviconUrl(url, 64);
-      return { primarySrc: chromium, fallbackSrc: null };
-    }
-    return { primarySrc: null, fallbackSrc: null };
-  }, [icon, url]);
+  const [failed, setFailed] = useState(false);
+  const brand = useMemo(() => icon.type === 'auto' ? getBundledBrand(url) : null, [icon, url]);
+  const src = useMemo(() => {
+    if (icon.type === 'url') return icon.src;
+    return icon.type === 'auto' ? brand ?? getChromiumFaviconUrl(url) : null;
+  }, [brand, icon, url]);
 
   // لایه ۱: آیکون Lucide سفارشی
   if (icon.type === 'lucide') {
@@ -127,17 +40,16 @@ export const SiteFavicon: React.FC<SiteFaviconProps> = ({
 
   // لایه ۳ یا انتخاب صریح Monogram
   const monogramBg =
-    icon.type === 'monogram' && icon.bgColor
-      ? icon.bgColor
-      : generateMonogramColor(title || url);
+    icon.type === 'monogram' && icon.bgColor ? icon.bgColor : generateMonogramColor(title || url);
 
-  if (icon.type === 'monogram' || !primarySrc) {
+  if (failed || !src) {
     return (
       <div
         className={cn(
           'flex shrink-0 items-center justify-center font-bold text-white shadow-inner select-none',
           boxClass
         )}
+        aria-hidden="true"
         style={{ backgroundColor: monogramBg }}
       >
         {getInitials(title)}
@@ -145,18 +57,30 @@ export const SiteFavicon: React.FC<SiteFaviconProps> = ({
     );
   }
 
-  const resetKey = `${url}|${primarySrc}`;
-
   return (
-    <FaviconImageBox
-      key={resetKey}
-      title={title}
-      url={url}
-      primarySrc={primarySrc}
-      fallbackSrc={fallbackSrc}
-      monogramBg={monogramBg}
-      boxClass={boxClass}
-      imgClass={imgClass}
-    />
+    <div
+      className={cn(
+        'flex shrink-0 items-center justify-center border border-border bg-surface-subtle overflow-hidden',
+        boxClass
+      )}
+    >
+      <img
+        src={src}
+        alt=""
+        referrerPolicy="no-referrer"
+        loading="lazy"
+        decoding="async"
+        className={brand ? 'size-full' : cn('object-contain', imgClass)}
+        onLoad={async (event) => {
+          if (!brand && icon.type === 'auto' && (await isPlaceholder(event.currentTarget))) setFailed(true);
+        }}
+        onError={() => setFailed(true)}
+      />
+    </div>
   );
 };
+
+export function SiteFavicon(props: SiteFaviconProps) {
+  const { icon, url } = props;
+  return <SiteIconContent key={icon.type === 'url' ? icon.src : icon.type + url} {...props} />;
+}

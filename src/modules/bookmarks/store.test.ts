@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BookmarkItem } from './schema';
+import { BookmarksStoreSchema, type BookmarksStoreData } from './schema';
 
 const repositoryMock = vi.hoisted(() => ({
+  key: 'local:core.bookmarks.v1',
   get: vi.fn(),
   set: vi.fn(),
   subscribe: vi.fn(),
-  reset: vi.fn(),
 }));
 
 vi.mock('./repository', () => ({
@@ -21,12 +21,11 @@ vi.mock('../../shared/ui/Toast', () => ({
 }));
 
 import { createDefaultBookmarksData } from './defaults';
-import { useBookmarksStore } from './store';
+import { createBookmarksStore } from './store';
 
-function firstGroup() {
-  const workspace = useBookmarksStore.getState().data.workspaces[0]!;
-  return { workspace, group: workspace.groups[0]! };
-}
+let store: ReturnType<typeof createBookmarksStore>;
+let persisted: BookmarksStoreData;
+let watchers: Set<(fresh: BookmarksStoreData) => void>;
 
 function draftItem(title = 'Example') {
   return {
@@ -38,152 +37,154 @@ function draftItem(title = 'Example') {
   };
 }
 
+function notify(fresh = persisted) {
+  for (const listener of watchers) listener(structuredClone(fresh));
+}
+
 beforeEach(async () => {
-  await useBookmarksStore.getState().flushPersistence();
-  vi.useFakeTimers();
-  repositoryMock.get.mockReset().mockResolvedValue(createDefaultBookmarksData());
-  repositoryMock.set.mockReset().mockResolvedValue(undefined);
-  repositoryMock.subscribe.mockReset().mockReturnValue(() => {});
-  repositoryMock.reset.mockReset().mockResolvedValue(undefined);
-  useBookmarksStore.setState({
-    data: createDefaultBookmarksData(),
-    isLoaded: true,
-    searchQuery: '',
+  let lockQueue: Promise<unknown> = Promise.resolve();
+  vi.stubGlobal('navigator', {
+    locks: {
+      request<T>(key: string, operation: () => Promise<T>): Promise<T> {
+        expect(key).toBe(repositoryMock.key);
+        const result = lockQueue.then(operation);
+        lockQueue = result.catch(() => {});
+        return result;
+      },
+    },
   });
+  persisted = createDefaultBookmarksData();
+  watchers = new Set();
+  repositoryMock.get.mockReset().mockImplementation(async () => structuredClone(persisted));
+  repositoryMock.set.mockReset().mockImplementation(async (data: BookmarksStoreData) => {
+    persisted = BookmarksStoreSchema.parse(data);
+    notify();
+    return structuredClone(persisted);
+  });
+  repositoryMock.subscribe.mockReset().mockImplementation((listener) => {
+    watchers.add(listener);
+    return () => watchers.delete(listener);
+  });
+  store = createBookmarksStore();
+  await store.getState().hydrate();
 });
 
-afterEach(async () => {
-  await useBookmarksStore.getState().flushPersistence();
-  vi.useRealTimers();
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('bookmarks store', () => {
-  it('adds a workspace and persists a fresh commit id', async () => {
-    const before = useBookmarksStore.getState().data;
-    const workspaceId = useBookmarksStore.getState().addWorkspace({
+  it('adds a workspace and publishes it after saving a fresh commit', async () => {
+    const before = store.getState().data;
+    const workspaceId = await store.getState().addWorkspace({
       name: 'New tab',
       icon: 'Globe',
     });
 
     expect(workspaceId).not.toBeNull();
-    expect(useBookmarksStore.getState().data.activeWorkspaceId).toBe(
-      workspaceId
-    );
-
-    await useBookmarksStore.getState().flushPersistence();
-
-    const persisted = repositoryMock.set.mock.calls.at(-1)?.[0];
+    expect(store.getState().data.activeWorkspaceId).toBe(workspaceId);
     expect(persisted.commitId).not.toBe(before.commitId);
     expect(persisted.workspaces).toHaveLength(before.workspaces.length + 1);
   });
 
-  it('rejects an invalid workspace and keeps state unchanged', () => {
-    const before = useBookmarksStore.getState().data;
-    const workspaceId = useBookmarksStore.getState().addWorkspace({
-      name: '   ',
-      icon: 'Globe',
-    });
-
-    expect(workspaceId).toBeNull();
-    expect(useBookmarksStore.getState().data).toBe(before);
+  it('protects new children from stale deletion confirmations', async () => {
+    const state = store.getState();
+    const ws = persisted.workspaces[0]!;
+    const group = ws.groups[0]!;
+    await state.addItem(ws.id, group.id, draftItem());
+    expect(await state.deleteGroup(ws.id, group)).toBe(false);
+    expect(await state.deleteWorkspace(ws)).toBe(false);
+    expect(repositoryMock.set).toHaveBeenCalledTimes(1);
+    expect(await state.deleteGroup(ws.id, persisted.workspaces[0]!.groups[0]!)).toBe(true);
   });
 
-  it('debounces writes until the timer elapses', async () => {
-    const { workspace, group } = firstGroup();
-    useBookmarksStore.getState().addItem(workspace.id, group.id, draftItem());
-
-    expect(repositoryMock.set).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(200);
+  it('rejects a stale item edit or delete after a peer changes the URL', async () => {
+    const state = store.getState();
+    const ws = persisted.workspaces[0]!;
+    const group = ws.groups[0]!;
+    const item = group.items[0]!;
+    expect(await state.updateItem(ws.id, group.id, group.id, item, draftItem())).toBe(true);
+    expect(await state.updateItem(ws.id, group.id, group.id, item, draftItem('Other'))).toBe(false);
+    expect(await state.deleteItem(ws.id, group.id, item)).toBe(false);
     expect(repositoryMock.set).toHaveBeenCalledTimes(1);
   });
 
-  it('restores a deleted item at its original index', () => {
-    const { workspace, group } = firstGroup();
-    const state = useBookmarksStore.getState();
-
-    state.addItem(workspace.id, group.id, draftItem('A'));
-    state.addItem(workspace.id, group.id, draftItem('B'));
-
-    const currentGroup = useBookmarksStore
-      .getState()
-      .data.workspaces.find((item) => item.id === workspace.id)!
-      .groups.find((item) => item.id === group.id)!;
-    const item = currentGroup.items.at(-1)! as BookmarkItem;
-    const index = currentGroup.items.length - 1;
-
-    expect(
-      useBookmarksStore
-        .getState()
-        .deleteItem(workspace.id, group.id, item.id)
-    ).toBe(true);
-    expect(
-      useBookmarksStore
-        .getState()
-        .restoreItem(workspace.id, group.id, item, index)
-    ).toBe(true);
-
-    const restoredGroup = useBookmarksStore
-      .getState()
-      .data.workspaces.find((entry) => entry.id === workspace.id)!
-      .groups.find((entry) => entry.id === group.id)!;
-
-    expect(restoredGroup.items[index]?.id).toBe(item.id);
+  it('rejects an invalid workspace and keeps state unchanged', async () => {
+    const before = store.getState().data;
+    await expect(
+      store.getState().addWorkspace({ name: '   ', icon: 'Globe' })
+    ).resolves.toBeNull();
+    expect(store.getState().data).toBe(before);
   });
 
-  it('applies external commits and ignores its own writes in the watcher', async () => {
-    let watcher: ((value: ReturnType<typeof createDefaultBookmarksData>) => void) | undefined;
-    repositoryMock.subscribe.mockImplementation(
-      (
-        listener: (
-          value: ReturnType<typeof createDefaultBookmarksData>
-        ) => void
-      ) => {
-        watcher = listener;
-        return () => {};
-      }
-    );
+  it('preserves independent edits from two tabs starting from the same commit', async () => {
+    const peer = createBookmarksStore();
+    const unsubscribe = await peer.getState().hydrate();
+    const workspace = persisted.workspaces[0]!;
+    const [first, second] = workspace.groups;
 
-    await useBookmarksStore.getState().hydrate();
+    const firstEdit = store.getState().toggleGroupCollapse(workspace.id, first!.id);
+    const secondEdit = peer.getState().toggleGroupCollapse(workspace.id, second!.id);
+    await expect(Promise.all([firstEdit, secondEdit])).resolves.toEqual([true, true]);
 
-    const { workspace, group } = firstGroup();
-    useBookmarksStore.getState().addItem(workspace.id, group.id, draftItem());
-    const ownCommit = useBookmarksStore.getState().data;
-
-    useBookmarksStore.setState({
-      data: { ...ownCommit, activeWorkspaceId: 'ws-daily' },
+    await vi.waitFor(() => {
+      expect(store.getState().data.commitId).toBe(persisted.commitId);
+      expect(peer.getState().data.commitId).toBe(persisted.commitId);
     });
-    watcher?.(ownCommit);
-    expect(useBookmarksStore.getState().data.activeWorkspaceId).toBe(
-      'ws-daily'
-    );
-
-    const external = {
-      ...createDefaultBookmarksData(),
-      commitId: 'external-commit',
-    };
-    watcher?.(external);
-    expect(useBookmarksStore.getState().data.commitId).toBe('external-commit');
+    expect(persisted.workspaces[0]?.groups.slice(0, 2).map((group) => group.collapsed))
+      .toEqual([true, true]);
+    unsubscribe();
   });
 
-  it('rolls back when persistence fails', async () => {
+  it('restores a deleted item at its original index', async () => {
+    const state = store.getState();
+    const workspace = state.data.workspaces[0]!;
+    const group = workspace.groups[0]!;
+    await state.addItem(workspace.id, group.id, draftItem('A'));
+    await state.addItem(workspace.id, group.id, draftItem('B'));
+
+    const currentItems = store.getState().data.workspaces[0]!.groups[0]!.items;
+    const item = currentItems.at(-2)!;
+    const index = currentItems.length - 2;
+    await expect(state.deleteItem(workspace.id, group.id, item)).resolves.toBe(true);
+    await expect(state.restoreItem(workspace.id, group.id, item, index)).resolves.toBe(true);
+    expect(store.getState().data.workspaces[0]?.groups[0]?.items[index]?.id).toBe(item.id);
+  });
+
+  it('refreshes from storage without publishing a delayed change event', async () => {
+    const older = structuredClone(persisted);
+    persisted = { ...persisted, activeWorkspaceId: 'ws-daily', commitId: 'external-commit' };
+    notify({ ...older, commitId: 'outdated-event' });
+    await vi.waitFor(() => {
+      expect(store.getState().data.commitId).toBe('external-commit');
+      expect(store.getState().data.activeWorkspaceId).toBe('ws-daily');
+    });
+    expect(repositoryMock.set).not.toHaveBeenCalled();
+  });
+
+  it('keeps state unchanged when saving fails and accepts a retry', async () => {
     repositoryMock.set.mockRejectedValueOnce(new Error('quota exceeded'));
-    const before = useBookmarksStore.getState().data;
+    const before = store.getState().data;
+    const draft = { name: 'Retry', icon: 'Globe' };
 
-    expect(
-      useBookmarksStore.getState().addWorkspace({
-        name: 'Will fail',
-        icon: 'Globe',
-      })
-    ).not.toBeNull();
+    await expect(store.getState().addWorkspace(draft)).resolves.toBeNull();
+    expect(store.getState().data).toBe(before);
 
-    const persisted = await useBookmarksStore.getState().flushPersistence();
-
-    expect(persisted).toBe(false);
-    expect(useBookmarksStore.getState().data.commitId).toBe(before.commitId);
+    await expect(store.getState().addWorkspace(draft)).resolves.toEqual(expect.any(String));
+    expect(persisted.workspaces.map((workspace) => workspace.name)).toContain('Retry');
   });
 
-  it('rejects duplicate workspace ids on import', () => {
-    const workspace = useBookmarksStore.getState().data.workspaces[0]!;
-    expect(useBookmarksStore.getState().importWorkspace(workspace)).toBe(false);
+  it('leaves stored data intact when the transaction cannot read it', async () => {
+    repositoryMock.get.mockRejectedValueOnce(new Error('read failed'));
+    const before = store.getState().data;
+    await expect(store.getState().setActiveWorkspace('ws-daily')).resolves.toBe(false);
+    expect(repositoryMock.get).toHaveBeenLastCalledWith({ strict: true });
+    expect(repositoryMock.set).not.toHaveBeenCalled();
+    expect(store.getState().data).toBe(before);
+  });
+
+  it('rejects duplicate workspace ids on import', async () => {
+    const workspace = store.getState().data.workspaces[0]!;
+    await expect(store.getState().importWorkspace(workspace)).resolves.toBe(false);
   });
 });

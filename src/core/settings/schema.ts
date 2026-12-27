@@ -3,7 +3,7 @@ import { createId } from '../../shared/utils/id';
 
 export const SETTINGS_SCHEMA_VERSION = 1 as const;
 
-export const ThemeModeSchema = z.enum(['system', 'light', 'dark', 'amoled']);
+export const ThemeModeSchema = z.enum(['system', 'light', 'dark', 'amoled', 'glass']);
 export const LinkOpenBehaviorSchema = z.enum([
   'site-default',
   'always-new-tab',
@@ -12,7 +12,10 @@ export const LinkOpenBehaviorSchema = z.enum([
 
 export const AppSettingsSchema = z.object({
   schemaVersion: z.literal(SETTINGS_SCHEMA_VERSION),
-  theme: ThemeModeSchema.default('amoled'),
+  theme: ThemeModeSchema.default('glass'),
+  wallpaper: z.enum(['waves', 'dusk', 'plain']).default('waves'),
+  wallpaperMotion: z.enum(['off', 'once', 'loop']).default('once'),
+  glassOpacity: z.number().int().min(65).max(95).default(76),
   linkOpenBehavior: LinkOpenBehaviorSchema.default('site-default'),
   showDomainSubtitle: z.boolean().default(true),
   denseMode: z.boolean().default(false),
@@ -24,14 +27,17 @@ export const AppSettingsSchema = z.object({
 });
 
 export type ThemeMode = z.infer<typeof ThemeModeSchema>;
-export type ResolvedTheme = 'light' | 'dark' | 'amoled';
+export type ResolvedTheme = Exclude<ThemeMode, 'system'>;
 export type LinkOpenBehavior = z.infer<typeof LinkOpenBehaviorSchema>;
 export type AppSettingsData = z.infer<typeof AppSettingsSchema>;
 
 export function createDefaultAppSettings(): AppSettingsData {
   return {
     schemaVersion: SETTINGS_SCHEMA_VERSION,
-    theme: 'amoled',
+    theme: 'glass',
+    wallpaper: 'waves',
+    wallpaperMotion: 'once',
+    glassOpacity: 76,
     linkOpenBehavior: 'site-default',
     showDomainSubtitle: true,
     denseMode: false,

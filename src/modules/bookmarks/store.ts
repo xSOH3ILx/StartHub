@@ -6,7 +6,6 @@ import { createId } from '../../shared/utils/id';
 import { createDefaultBookmarksData } from './defaults';
 import { bookmarksRepository } from './repository';
 import {
-  BookmarksStoreSchema,
   type BookmarkGroup,
   type BookmarkItem,
   type BookmarksStoreData,
@@ -48,77 +47,76 @@ interface BookmarksState {
   searchQuery: string;
 
   hydrate: () => Promise<() => void>;
-  flushPersistence: () => Promise<boolean>;
   setSearchQuery: (query: string) => void;
 
   // Workspace Actions
-  setActiveWorkspace: (workspaceId: string) => boolean;
-  addWorkspace: (input: WorkspaceDraftInput) => string | null;
-  updateWorkspace: (workspaceId: string, input: WorkspaceDraftInput) => boolean;
-  deleteWorkspace: (workspaceId: string) => boolean;
-  reorderWorkspaces: (activeWorkspaceId: string, overWorkspaceId: string) => boolean;
-  moveWorkspaceToIndex: (workspaceId: string, targetIndex: number) => boolean;
+  setActiveWorkspace: (workspaceId: string) => Promise<boolean>;
+  addWorkspace: (input: WorkspaceDraftInput) => Promise<string | null>;
+  updateWorkspace: (
+    expected: Workspace,
+    input: WorkspaceDraftInput,
+    targetIndex?: number
+  ) => Promise<boolean>;
+  deleteWorkspace: (expected: Workspace) => Promise<boolean>;
+  reorderWorkspaces: (activeWorkspaceId: string, overWorkspaceId: string) => Promise<boolean>;
 
   // Group Actions
-  addGroup: (workspaceId: string, input: GroupDraftInput) => string | null;
+  addGroup: (workspaceId: string, input: GroupDraftInput) => Promise<string | null>;
   updateGroup: (
     workspaceId: string,
-    groupId: string,
+    expected: BookmarkGroup,
     input: GroupDraftInput,
     targetWorkspaceId?: string
-  ) => boolean;
-  deleteGroup: (workspaceId: string, groupId: string) => boolean;
-  toggleGroupCollapse: (workspaceId: string, groupId: string) => boolean;
+  ) => Promise<boolean>;
+  deleteGroup: (workspaceId: string, expected: BookmarkGroup) => Promise<boolean>;
+  toggleGroupCollapse: (workspaceId: string, groupId: string) => Promise<boolean>;
   reorderGroups: (
     workspaceId: string,
     activeGroupId: string,
     overGroupId: string
-  ) => boolean;
+  ) => Promise<boolean>;
   moveGroupToWorkspace: (
     sourceWorkspaceId: string,
     targetWorkspaceId: string,
     groupId: string
-  ) => boolean;
+  ) => Promise<boolean>;
 
   // Site Item Actions
   addItem: (
     workspaceId: string,
     groupId: string,
     input: SiteDraftInput
-  ) => string | null;
+  ) => Promise<string | null>;
   updateItem: (
     workspaceId: string,
     sourceGroupId: string,
     targetGroupId: string,
-    itemId: string,
+    expected: BookmarkItem,
     input: SiteDraftInput
-  ) => boolean;
-  deleteItem: (workspaceId: string, groupId: string, itemId: string) => boolean;
+  ) => Promise<boolean>;
+  deleteItem: (workspaceId: string, groupId: string, expected: BookmarkItem) => Promise<boolean>;
   moveItem: (
     workspaceId: string,
     sourceGroupId: string,
     targetGroupId: string,
     activeItemId: string,
     overItemId?: string
-  ) => boolean;
+  ) => Promise<boolean>;
   restoreItem: (
     workspaceId: string,
     groupId: string,
     item: BookmarkItem,
     index: number
-  ) => boolean;
+  ) => Promise<boolean>;
 
   // Backup & Import Actions
   importBackupData: (
     incoming: BookmarksStoreData,
     mode: 'replace' | 'merge'
-  ) => boolean;
-  importWorkspace: (workspace: Workspace) => boolean;
+  ) => Promise<boolean>;
+  importWorkspace: (workspace: Workspace) => Promise<boolean>;
   resetToDefaults: () => Promise<boolean>;
 }
-
-/** تأخیر ذخیره‌سازی برای جلوگیری از نوشتن کل درخت در هر تغییر کوچک */
-const PERSIST_DEBOUNCE_MS = 200;
 
 function sanitizeStoreData(raw: BookmarksStoreData): BookmarksStoreData {
   const first = raw.workspaces[0];
@@ -174,97 +172,59 @@ function siteFields(input: SiteDraftInput) {
   };
 }
 
-export const useBookmarksStore = create<BookmarksState>((set, get) => {
-  const selfCommits = new Set<string>();
-  let localMutations = 0;
-  let persistTimer: ReturnType<typeof setTimeout> | null = null;
-  let pending: {
-    data: BookmarksStoreData;
-    baseline: BookmarksStoreData;
-  } | null = null;
-  let writeChain: Promise<boolean> = Promise.resolve(true);
+// Compare the schema-normalized snapshot the user saw with the locked read.
+// Metadata edits can coexist with child edits. Deletes must match the entire subtree.
+function unchanged(expected: Workspace | BookmarkGroup | BookmarkItem, current: unknown, metadataOnly = false) {
+  const filter = metadataOnly
+    ? (key: string, value: unknown) => key === 'groups' || key === 'items' || key === 'collapsed' ? undefined : value
+    : undefined;
+  return JSON.stringify(expected, filter) === JSON.stringify(current, filter);
+}
 
-  const rememberSelfCommit = (commitId: string) => {
-    selfCommits.add(commitId);
-    if (selfCommits.size > 100) {
-      const oldest = selfCommits.values().next().value;
-      if (oldest) selfCommits.delete(oldest);
+type BookmarkChange = (current: BookmarksStoreData) => BookmarksStoreData | null;
+
+async function withBookmarkLock<T>(callback: () => Promise<T>): Promise<T> {
+  return navigator.locks.request(bookmarksRepository.key, callback);
+}
+
+export const createBookmarksStore = () => create<BookmarksState>((set, get) => {
+  const publish = (data: BookmarksStoreData) => {
+    if (!get().isLoaded || get().data.commitId !== data.commitId) {
+      set({ data, isLoaded: true });
     }
   };
 
-  const flushPersistence = (): Promise<boolean> => {
-    if (persistTimer) {
-      clearTimeout(persistTimer);
-      persistTimer = null;
+  const commit = async (change: BookmarkChange, replace = false): Promise<boolean> => {
+    if (!navigator.locks) {
+      toast.error('برای ذخیرهٔ امن بوکمارک‌ها مرورگر را به نسخه‌ای با پشتیبانی از Web Locks ارتقا دهید.');
+      return false;
     }
-
-    const job = pending;
-    pending = null;
-    if (!job) return writeChain;
-
-    writeChain = writeChain
-      .catch(() => false)
-      .then(async () => {
-        try {
-          await bookmarksRepository.set(job.data);
-          return true;
-        } catch (error) {
-          console.error('[BookmarksStore] Persist error:', error);
-          if (get().data.commitId === job.data.commitId) {
-            set({ data: job.baseline });
-          }
-          toast.error('ذخیره‌سازی در حافظه مرورگر ناموفق بود.');
+    try {
+      return await withBookmarkLock(async () => {
+        // Keep the read, change and write together across all open extension tabs.
+        const current = replace ? get().data : await bookmarksRepository.get({ strict: true });
+        const next = change(current);
+        if (!next) {
+          publish(current);
+          toast.error('تغییر اعمال نشد. اطلاعات فعلی را بررسی کنید و دوباره پنجره را باز کنید.');
           return false;
         }
+        if (next === current) {
+          publish(current);
+          return true;
+        }
+
+        const saved = await bookmarksRepository.set(
+          touch(sanitizeStoreData(next), createId('commit'))
+        );
+        publish(saved);
+        return true;
       });
-
-    return writeChain;
-  };
-
-  const schedulePersistence = (
-    data: BookmarksStoreData,
-    baseline: BookmarksStoreData
-  ) => {
-    if (!pending) {
-      pending = { data, baseline };
-    } else {
-      pending.data = data;
-    }
-
-    if (persistTimer) clearTimeout(persistTimer);
-    persistTimer = setTimeout(() => {
-      void flushPersistence();
-    }, PERSIST_DEBOUNCE_MS);
-  };
-
-  const commit = (nextRaw: BookmarksStoreData): boolean => {
-    const previous = get().data;
-
-    let candidate: BookmarksStoreData;
-    try {
-      candidate = touch(sanitizeStoreData(nextRaw), createId('commit'));
     } catch (error) {
-      console.error('[BookmarksStore] Failed to prepare mutation:', error);
-      toast.error('خطای اعتبارسنجی داده؛ تغییرات ذخیره نشد.');
+      console.error('[BookmarksStore] Persist error:', error);
+      toast.error('ذخیره‌سازی در حافظه مرورگر ناموفق بود. دوباره تلاش کنید.');
       return false;
     }
-
-    const parsed = BookmarksStoreSchema.safeParse(candidate);
-    if (!parsed.success) {
-      console.error(
-        '[BookmarksStore] Validation rejected state mutation:',
-        parsed.error
-      );
-      toast.error('خطای اعتبارسنجی داده؛ تغییرات ذخیره نشد.');
-      return false;
-    }
-
-    const validated = parsed.data;
-    localMutations += 1;
-    rememberSelfCommit(validated.commitId);
-    set({ data: validated });
-    schedulePersistence(validated, previous);
-    return true;
   };
 
   return {
@@ -273,26 +233,43 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
     searchQuery: '',
 
     hydrate: async () => {
-      const stored = sanitizeStoreData(await bookmarksRepository.get());
-      const mutationsBeforeRead = localMutations;
-
-      // اگر کاربر پیش از پایان hydrate تغییر داده باشد، داده محلی جدیدتر است
-      if (mutationsBeforeRead === 0) {
-        set({ data: stored, isLoaded: true });
-      } else {
-        set({ isLoaded: true });
-      }
-
-      // همگام‌سازی لحظه‌ای بین تب‌های باز؛ نوشته‌های خودمان نادیده گرفته می‌شوند
+      let active = true;
+      let refreshQueued = false;
       const unsubscribe = bookmarksRepository.subscribe((fresh) => {
-        if (selfCommits.has(fresh.commitId)) return;
-        set({ data: sanitizeStoreData(fresh), isLoaded: true });
+        if (fresh.commitId === get().data.commitId || refreshQueued) return;
+        if (!navigator.locks) {
+          publish(fresh);
+          return;
+        }
+
+        refreshQueued = true;
+        // A delayed change event can describe an older write. Read the latest
+        // snapshot while holding the same lock as the writers.
+        void withBookmarkLock(async () => {
+          refreshQueued = false;
+          if (!active) return;
+          const latest = await bookmarksRepository.get({ strict: true });
+          if (active) publish(latest);
+        }).catch((error) => {
+          refreshQueued = false;
+          console.error('[BookmarksStore] Refresh error:', error);
+        });
       });
 
-      return unsubscribe;
-    },
+      const load = async () => publish(await bookmarksRepository.get());
+      try {
+        if (navigator.locks) await withBookmarkLock(load);
+        else await load();
+      } catch (error) {
+        unsubscribe();
+        throw error;
+      }
 
-    flushPersistence,
+      return () => {
+        active = false;
+        unsubscribe();
+      };
+    },
 
     setSearchQuery: (query) => {
       set({ searchQuery: query });
@@ -300,23 +277,21 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
     },
 
     // --- Workspaces ---
-    setActiveWorkspace: (workspaceId) => {
-      const current = get().data;
-      if (!current.workspaces.some((workspace) => workspace.id === workspaceId)) {
-        return false;
-      }
-      if (current.activeWorkspaceId === workspaceId) return true;
+    setActiveWorkspace: async (workspaceId) => {
+      const ok = await commit((current) => {
+        if (!current.workspaces.some((workspace) => workspace.id === workspaceId)) {
+          return null;
+        }
+        if (current.activeWorkspaceId === workspaceId) return current;
 
-      const ok = commit({ ...current, activeWorkspaceId: workspaceId });
-      if (ok) {
-        appEventBus.emit('workspace:changed', { workspaceId });
-      }
+        return { ...current, activeWorkspaceId: workspaceId };
+      });
+      if (ok) appEventBus.emit('workspace:changed', { workspaceId });
       return ok;
     },
 
-    addWorkspace: (input) => {
+    addWorkspace: async (input) => {
       const id = createId('ws');
-      const current = get().data;
       const newWorkspace: Workspace = {
         id,
         name: input.name.trim().slice(0, 40),
@@ -338,16 +313,18 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
         ],
       };
 
-      const ok = commit({
+
+      const ok = await commit((current) => ({
         ...current,
         activeWorkspaceId: id,
         workspaces: [...current.workspaces, newWorkspace],
-      });
+      }));
       return ok ? id : null;
     },
 
-    updateWorkspace: (workspaceId, input) => {
-      const current = get().data;
+    updateWorkspace: (expected, input, targetIndex) => commit((current) => {
+      const workspaceId = expected.id;
+      if (!unchanged(expected, current.workspaces.find((ws) => ws.id === workspaceId), true)) return null;
       const next = mapWorkspace(current, workspaceId, (workspace) => ({
         ...workspace,
         name: input.name.trim().slice(0, 40),
@@ -359,15 +336,16 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
         domainSubtitle: input.domainSubtitle ?? workspace.domainSubtitle,
       }));
 
-      return next ? commit(next) : false;
-    },
+      if (!next || targetIndex === undefined) return next;
+      const oldIndex = current.workspaces.findIndex((workspace) => workspace.id === workspaceId);
+      const clampedTarget = Math.max(0, Math.min(next.workspaces.length - 1, targetIndex));
+      return { ...next, workspaces: arrayMove(next.workspaces, oldIndex, clampedTarget) };
+    }),
 
-    deleteWorkspace: (workspaceId) => {
-      const current = get().data;
-      if (current.workspaces.length <= 1) return false;
-      if (!current.workspaces.some((workspace) => workspace.id === workspaceId)) {
-        return false;
-      }
+    deleteWorkspace: (expected) => commit((current) => {
+      const workspaceId = expected.id;
+      if (current.workspaces.length <= 1) return null;
+      if (!unchanged(expected, current.workspaces.find((ws) => ws.id === workspaceId))) return null;
 
       const remaining = current.workspaces.filter(
         (workspace) => workspace.id !== workspaceId
@@ -377,53 +355,33 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
           ? (remaining[0]?.id ?? current.activeWorkspaceId)
           : current.activeWorkspaceId;
 
-      return commit({
+      return {
         ...current,
         activeWorkspaceId: nextActive,
         workspaces: remaining,
-      });
-    },
+      };
+    }),
 
-    reorderWorkspaces: (activeWorkspaceId, overWorkspaceId) => {
-      if (activeWorkspaceId === overWorkspaceId) return true;
-      const current = get().data;
+    reorderWorkspaces: (activeWorkspaceId, overWorkspaceId) => commit((current) => {
+      if (activeWorkspaceId === overWorkspaceId) return current;
       const oldIndex = current.workspaces.findIndex(
         (workspace) => workspace.id === activeWorkspaceId
       );
       const newIndex = current.workspaces.findIndex(
         (workspace) => workspace.id === overWorkspaceId
       );
-      if (oldIndex === -1 || newIndex === -1) return false;
+      if (oldIndex === -1 || newIndex === -1) return null;
 
-      return commit({
+      return {
         ...current,
         workspaces: arrayMove(current.workspaces, oldIndex, newIndex),
-      });
-    },
+      };
+    }),
 
-    moveWorkspaceToIndex: (workspaceId, targetIndex) => {
-      const current = get().data;
-      const oldIndex = current.workspaces.findIndex(
-        (workspace) => workspace.id === workspaceId
-      );
-      if (oldIndex === -1) return false;
-
-      const clampedTarget = Math.max(
-        0,
-        Math.min(current.workspaces.length - 1, targetIndex)
-      );
-      if (oldIndex === clampedTarget) return true;
-
-      return commit({
-        ...current,
-        workspaces: arrayMove(current.workspaces, oldIndex, clampedTarget),
-      });
-    },
 
     // --- Groups ---
-    addGroup: (workspaceId, input) => {
+    addGroup: async (workspaceId, input) => {
       const id = createId('grp');
-      const current = get().data;
       const newGroup: BookmarkGroup = {
         id,
         title: input.title.trim().slice(0, 60),
@@ -433,21 +391,22 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
         items: [],
       };
 
-      const next = mapWorkspace(current, workspaceId, (workspace) => ({
-        ...workspace,
-        groups: [...workspace.groups, newGroup],
-      }));
 
-      return next && commit(next) ? id : null;
+      const ok = await commit((current) =>
+        mapWorkspace(current, workspaceId, (workspace) => ({
+          ...workspace,
+          groups: [...workspace.groups, newGroup],
+        }))
+      );
+      return ok ? id : null;
     },
 
-    updateGroup: (sourceWorkspaceId, groupId, input, targetWorkspaceId) => {
-      const current = get().data;
-      const destWorkspaceId =
-        targetWorkspaceId &&
-        current.workspaces.some((workspace) => workspace.id === targetWorkspaceId)
-          ? targetWorkspaceId
-          : sourceWorkspaceId;
+    updateGroup: (sourceWorkspaceId, expected, input, targetWorkspaceId) => commit((current) => {
+      const groupId = expected.id;
+      const destWorkspaceId = targetWorkspaceId ?? sourceWorkspaceId;
+      if (!current.workspaces.some((workspace) => workspace.id === destWorkspaceId)) {
+        return null;
+      }
 
       const sourceWorkspace = current.workspaces.find(
         (workspace) => workspace.id === sourceWorkspaceId
@@ -455,7 +414,7 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
       const existingGroup = sourceWorkspace?.groups.find(
         (group) => group.id === groupId
       );
-      if (!existingGroup) return false;
+      if (!existingGroup || !unchanged(expected, existingGroup, true)) return null;
 
       const updatedGroup: BookmarkGroup = {
         ...existingGroup,
@@ -465,7 +424,7 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
       };
 
       if (destWorkspaceId === sourceWorkspaceId) {
-        return commit({
+        return {
           ...current,
           workspaces: current.workspaces.map((workspace) =>
             workspace.id === sourceWorkspaceId
@@ -477,10 +436,10 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
                 }
               : workspace
           ),
-        });
+        };
       }
 
-      return commit({
+      return {
         ...current,
         workspaces: current.workspaces.map((workspace) => {
           if (workspace.id === sourceWorkspaceId) {
@@ -497,17 +456,17 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
           }
           return workspace;
         }),
-      });
-    },
+      };
+    }),
 
-    deleteGroup: (workspaceId, groupId) => {
-      const current = get().data;
+    deleteGroup: (workspaceId, expected) => commit((current) => {
+      const groupId = expected.id;
       const workspace = current.workspaces.find(
         (item) => item.id === workspaceId
       );
-      if (!workspace?.groups.some((group) => group.id === groupId)) return false;
+      if (!unchanged(expected, workspace?.groups.find((group) => group.id === groupId))) return null;
 
-      return commit({
+      return {
         ...current,
         workspaces: current.workspaces.map((item) =>
           item.id === workspaceId
@@ -517,17 +476,16 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
               }
             : item
         ),
-      });
-    },
+      };
+    }),
 
-    toggleGroupCollapse: (workspaceId, groupId) => {
-      const current = get().data;
+    toggleGroupCollapse: (workspaceId, groupId) => commit((current) => {
       const workspace = current.workspaces.find(
         (item) => item.id === workspaceId
       );
-      if (!workspace?.groups.some((group) => group.id === groupId)) return false;
+      if (!workspace?.groups.some((group) => group.id === groupId)) return null;
 
-      return commit({
+      return {
         ...current,
         workspaces: current.workspaces.map((item) =>
           item.id === workspaceId
@@ -541,12 +499,11 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
               }
             : item
         ),
-      });
-    },
+      };
+    }),
 
-    reorderGroups: (workspaceId, activeGroupId, overGroupId) => {
-      if (activeGroupId === overGroupId) return true;
-      const current = get().data;
+    reorderGroups: (workspaceId, activeGroupId, overGroupId) => commit((current) => {
+      if (activeGroupId === overGroupId) return current;
 
       const next = mapWorkspace(current, workspaceId, (workspace) => {
         const oldIndex = workspace.groups.findIndex(
@@ -562,21 +519,20 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
         };
       });
 
-      if (!next) return false;
+      if (!next) return null;
       const before = current.workspaces.find(
         (workspace) => workspace.id === workspaceId
       );
       const after = next.workspaces.find(
         (workspace) => workspace.id === workspaceId
       );
-      if (before === after) return false;
+      if (before === after) return null;
 
-      return commit(next);
-    },
+      return next;
+    }),
 
-    moveGroupToWorkspace: (sourceWorkspaceId, targetWorkspaceId, groupId) => {
-      if (sourceWorkspaceId === targetWorkspaceId) return false;
-      const current = get().data;
+    moveGroupToWorkspace: (sourceWorkspaceId, targetWorkspaceId, groupId) => commit((current) => {
+      if (sourceWorkspaceId === targetWorkspaceId) return null;
 
       const sourceWorkspace = current.workspaces.find(
         (workspace) => workspace.id === sourceWorkspaceId
@@ -587,9 +543,9 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
       const movingGroup = sourceWorkspace?.groups.find(
         (group) => group.id === groupId
       );
-      if (!movingGroup || !targetExists) return false;
+      if (!movingGroup || !targetExists) return null;
 
-      return commit({
+      return {
         ...current,
         workspaces: current.workspaces.map((workspace) => {
           if (workspace.id === sourceWorkspaceId) {
@@ -606,17 +562,11 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
           }
           return workspace;
         }),
-      });
-    },
+      };
+    }),
 
     // --- Site Items ---
-    addItem: (workspaceId, groupId, input) => {
-      const current = get().data;
-      const workspace = current.workspaces.find(
-        (item) => item.id === workspaceId
-      );
-      if (!workspace?.groups.some((group) => group.id === groupId)) return null;
-
+    addItem: async (workspaceId, groupId, input) => {
       const id = createId('site');
       const now = new Date().toISOString();
       const newItem: BookmarkItem = {
@@ -626,20 +576,25 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
         updatedAt: now,
       };
 
-      const next = mapWorkspace(current, workspaceId, (item) => ({
-        ...item,
-        groups: item.groups.map((group) =>
-          group.id === groupId
-            ? { ...group, collapsed: false, items: [...group.items, newItem] }
-            : group
-        ),
-      }));
 
-      return next && commit(next) ? id : null;
+      const ok = await commit((current) => {
+        const workspace = current.workspaces.find((entry) => entry.id === workspaceId);
+        if (!workspace?.groups.some((group) => group.id === groupId)) return null;
+
+        return mapWorkspace(current, workspaceId, (entry) => ({
+          ...entry,
+          groups: entry.groups.map((group) =>
+            group.id === groupId
+              ? { ...group, collapsed: false, items: [...group.items, newItem] }
+              : group
+          ),
+        }));
+      });
+      return ok ? id : null;
     },
 
-    updateItem: (workspaceId, sourceGroupId, targetGroupId, itemId, input) => {
-      const current = get().data;
+    updateItem: (workspaceId, sourceGroupId, targetGroupId, expected, input) => commit((current) => {
+      const itemId = expected.id;
       const workspace = current.workspaces.find(
         (item) => item.id === workspaceId
       );
@@ -647,9 +602,9 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
         (group) => group.id === sourceGroupId
       );
       const existingItem = sourceGroup?.items.find((item) => item.id === itemId);
-      if (!workspace || !existingItem) return false;
+      if (!workspace || !existingItem || !unchanged(expected, existingItem)) return null;
       if (!workspace.groups.some((group) => group.id === targetGroupId)) {
-        return false;
+        return null;
       }
 
       const updatedItem: BookmarkItem = {
@@ -659,7 +614,7 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
       };
 
       if (sourceGroupId === targetGroupId) {
-        return commit({
+        return {
           ...current,
           workspaces: current.workspaces.map((item) =>
             item.id === workspaceId
@@ -678,10 +633,10 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
                 }
               : item
           ),
-        });
+        };
       }
 
-      return commit({
+      return {
         ...current,
         workspaces: current.workspaces.map((item) =>
           item.id === workspaceId
@@ -706,18 +661,18 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
               }
             : item
         ),
-      });
-    },
+      };
+    }),
 
-    deleteItem: (workspaceId, groupId, itemId) => {
-      const current = get().data;
+    deleteItem: (workspaceId, groupId, expected) => commit((current) => {
+      const itemId = expected.id;
       const workspace = current.workspaces.find(
         (item) => item.id === workspaceId
       );
       const group = workspace?.groups.find((entry) => entry.id === groupId);
-      if (!group?.items.some((item) => item.id === itemId)) return false;
+      if (!unchanged(expected, group?.items.find((item) => item.id === itemId))) return null;
 
-      return commit({
+      return {
         ...current,
         workspaces: current.workspaces.map((item) =>
           item.id === workspaceId
@@ -734,8 +689,8 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
               }
             : item
         ),
-      });
-    },
+      };
+    }),
 
     moveItem: (
       workspaceId,
@@ -743,12 +698,11 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
       targetGroupId,
       activeItemId,
       overItemId
-    ) => {
-      const current = get().data;
+    ) => commit((current) => {
       const workspace = current.workspaces.find(
         (item) => item.id === workspaceId
       );
-      if (!workspace) return false;
+      if (!workspace) return null;
       const sourceGroup = workspace.groups.find(
         (group) => group.id === sourceGroupId
       );
@@ -758,26 +712,26 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
       const movingItem = sourceGroup?.items.find(
         (item) => item.id === activeItemId
       );
-      if (!sourceGroup || !targetGroup || !movingItem) return false;
+      if (!sourceGroup || !targetGroup || !movingItem) return null;
 
       if (sourceGroupId === targetGroupId) {
-        if (activeItemId === overItemId) return true;
+        if (activeItemId === overItemId) return current;
         const oldIndex = sourceGroup.items.findIndex(
           (item) => item.id === activeItemId
         );
-        if (oldIndex === -1) return false;
+        if (oldIndex === -1) return null;
 
         let items = sourceGroup.items;
         if (!overItemId) {
-          if (oldIndex === items.length - 1) return true;
+          if (oldIndex === items.length - 1) return current;
           items = arrayMove(items, oldIndex, items.length - 1);
         } else {
           const newIndex = items.findIndex((item) => item.id === overItemId);
-          if (newIndex === -1) return false;
+          if (newIndex === -1) return null;
           items = arrayMove(items, oldIndex, newIndex);
         }
 
-        return commit({
+        return {
           ...current,
           workspaces: current.workspaces.map((item) =>
             item.id === workspaceId
@@ -789,10 +743,10 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
                 }
               : item
           ),
-        });
+        };
       }
 
-      return commit({
+      return {
         ...current,
         workspaces: current.workspaces.map((item) =>
           item.id === workspaceId
@@ -828,18 +782,17 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
               }
             : item
         ),
-      });
-    },
+      };
+    }),
 
-    restoreItem: (workspaceId, groupId, item, index) => {
-      const current = get().data;
+    restoreItem: (workspaceId, groupId, item, index) => commit((current) => {
       const workspace = current.workspaces.find(
         (entry) => entry.id === workspaceId
       );
       const group = workspace?.groups.find((entry) => entry.id === groupId);
-      if (!group || group.items.some((site) => site.id === item.id)) return false;
+      if (!group || group.items.some((site) => site.id === item.id)) return null;
 
-      return commit({
+      return {
         ...current,
         workspaces: current.workspaces.map((entry) =>
           entry.id === workspaceId
@@ -858,64 +811,50 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => {
               }
             : entry
         ),
-      });
-    },
+      };
+    }),
 
     // --- Backup & Import ---
     importBackupData: (incoming, mode) => {
-      if (mode === 'replace') {
-        return commit(incoming);
-      }
+      if (mode === 'replace') return commit(() => incoming, true);
 
-      const current = get().data;
-      const mergedWorkspaces: Workspace[] = incoming.workspaces.map(
-        (workspace) => ({
-          ...workspace,
-          id: createId('ws'),
-          groups: workspace.groups.map((group) => ({
-            ...group,
-            id: createId('grp'),
-            items: group.items.map((item) => ({
-              ...item,
-              id: createId('site'),
-            })),
+      const mergedWorkspaces = incoming.workspaces.map((workspace) => ({
+        ...workspace,
+        id: createId('ws'),
+        groups: workspace.groups.map((group) => ({
+          ...group,
+          id: createId('grp'),
+          items: group.items.map((item) => ({
+            ...item,
+            id: createId('site'),
           })),
-        })
-      );
+        })),
+      }));
 
-      return commit({
+      return commit((current) => ({
         ...current,
         workspaces: [...current.workspaces, ...mergedWorkspaces],
-      });
+      }));
     },
 
-    importWorkspace: (workspace) => {
-      const current = get().data;
+    importWorkspace: (workspace) => commit((current) => {
       if (current.workspaces.some((item) => item.id === workspace.id)) {
-        return false;
+        return null;
       }
 
-      return commit({
+      return {
         ...current,
         activeWorkspaceId: workspace.id,
         workspaces: [...current.workspaces, workspace],
-      });
-    },
+      };
+    }),
 
     resetToDefaults: async () => {
-      const previous = get().data;
-      const fresh = createDefaultBookmarksData();
-      localMutations += 1;
-
-      if (persistTimer) {
-        clearTimeout(persistTimer);
-        persistTimer = null;
-      }
-      pending = { data: fresh, baseline: previous };
-      set({ data: fresh, searchQuery: '' });
-      rememberSelfCommit(fresh.commitId);
-
-      return flushPersistence();
+      const ok = await commit(createDefaultBookmarksData, true);
+      if (ok) set({ searchQuery: '' });
+      return ok;
     },
   };
 });
+
+export const useBookmarksStore = createBookmarksStore();

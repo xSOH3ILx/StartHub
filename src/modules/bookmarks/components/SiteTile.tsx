@@ -2,6 +2,7 @@ import React from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { ExternalLink, GripVertical, Pencil, Trash2 } from 'lucide-react';
+import { ActionMenu } from '../../../shared/ui/ActionMenu';
 import { resolveOpenInNewTab, type LinkOpenBehavior } from '../../../core';
 import { cn } from '../../../shared/utils/cn';
 import { extractDomain } from '../../../shared/utils/url';
@@ -29,14 +30,7 @@ export const SiteTile: React.FC<SiteTileProps> = ({
   onDelete,
   isOverlay = false,
 }) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: `item:${item.id}`,
     disabled: isOverlay,
     data: {
@@ -51,42 +45,25 @@ export const SiteTile: React.FC<SiteTileProps> = ({
     transition,
   };
 
-  const effectiveNewTab = resolveOpenInNewTab(
-    item.openInNewTab,
-    linkOpenBehavior
-  );
+  const effectiveNewTab = resolveOpenInNewTab(item.openInNewTab, linkOpenBehavior);
 
   return (
     <div
       ref={setNodeRef}
       style={style}
       className={cn(
-        'group relative flex items-center gap-2 rounded-xl border border-border bg-surface-subtle transition-all duration-150 hover:border-border-strong hover:bg-surface-hover',
-        denseMode ? 'p-2' : 'p-2.5',
+        'group relative flex min-w-0 items-center gap-0 rounded-xl border border-transparent transition-colors hover:border-border/65 hover:bg-surface-hover/60 focus-within:z-10 focus-within:border-border/65 motion-reduce:transition-none',
+        denseMode ? 'px-1.5 py-1' : 'px-1 py-1.5',
         isDragging && 'opacity-35 ring-1 ring-accent-border',
         isOverlay && 'border-accent-border bg-surface-elevated shadow-2xl'
       )}
     >
-      {/* Drag Handle — در موبایل و فوکوس کیبورد نیز در دسترس */}
-      {!isOverlay && (
-        <button
-          type="button"
-          {...attributes}
-          {...listeners}
-          aria-label="جابه‌جایی سایت"
-          className="touch-none flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded text-ink-faint opacity-60 transition sm:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100 hover:text-ink active:cursor-grabbing"
-        >
-          <GripVertical className="h-3.5 w-3.5" />
-        </button>
-      )}
-
-      {/* Main Clickable Link (1-click open) */}
       <a
         href={item.url}
         target={effectiveNewTab ? '_blank' : '_self'}
         rel={effectiveNewTab ? 'noopener noreferrer' : undefined}
         title={item.description ? `${item.title} — ${item.description}` : item.url}
-        className="flex min-w-0 flex-1 items-center gap-2.5 focus:outline-none"
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-1 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink-muted"
       >
         <SiteFavicon
           title={item.title}
@@ -95,67 +72,64 @@ export const SiteTile: React.FC<SiteTileProps> = ({
           size={denseMode ? 'sm' : 'md'}
         />
 
-        <div className="min-w-0 flex-1">
+        <div className="site-info min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span
-              dir="auto"
-              className="truncate text-sm font-medium text-ink"
-            >
+            <span dir="auto" className="truncate text-sm font-semibold text-ink">
               {item.title}
             </span>
-            {item.shortcut && (
-              <kbd
-                dir="ltr"
-                className="shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-mono text-ink-muted"
-              >
-                {item.shortcut}
-              </kbd>
-            )}
-            {effectiveNewTab && (
-              <ExternalLink className="h-3 w-3 shrink-0 text-ink-faint" />
-            )}
+            {effectiveNewTab && <ExternalLink className="h-3 w-3 shrink-0 text-ink-faint" />}
           </div>
 
-          {showDomainSubtitle && (
-            <p
-              dir="ltr"
-              className="mt-0.5 truncate text-right text-[11px] text-ink-muted"
-            >
-              {extractDomain(item.url)}
-            </p>
+          {(showDomainSubtitle || item.shortcut) && (
+            <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+              {showDomainSubtitle && (
+                <span dir="ltr" className="truncate text-[11px] text-ink-muted">
+                  {extractDomain(item.url)}
+                </span>
+              )}
+              {item.shortcut && (
+                <kbd
+                  dir="ltr"
+                  className="max-w-16 shrink-0 truncate rounded border border-border px-1 font-mono text-[10px] text-ink-muted"
+                >
+                  {item.shortcut}
+                </kbd>
+              )}
+            </div>
           )}
         </div>
       </a>
 
-      {/* Hover / Focus / Touch Actions */}
       {!isOverlay && (
-        <div className="flex shrink-0 items-center gap-0.5 opacity-75 transition sm:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100">
+        <div className="site-actions flex shrink-0 items-center">
           <button
             type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              onEdit(item, groupId);
-            }}
-            title="ویرایش"
-            aria-label={`ویرایش ${item.title}`}
-            className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface hover:text-ink cursor-pointer"
+            {...attributes}
+            {...listeners}
+            aria-label={`جابه‌جایی ${item.title}`}
+            className="flex h-9 w-6 touch-none cursor-grab items-center justify-center rounded-md text-ink-faint hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-ink-muted active:cursor-grabbing"
           >
-            <Pencil className="h-3.5 w-3.5" />
+            <GripVertical aria-hidden="true" className="size-3.5" />
           </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              onDelete(item, groupId);
-            }}
-            title="حذف"
-            aria-label={`حذف ${item.title}`}
-            className="rounded-lg p-1.5 text-ink-muted transition hover:bg-danger-bg-hover hover:text-danger-ink cursor-pointer"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          <ActionMenu
+            label={`مدیریت ${item.title}`}
+            size="compact"
+            actions={[
+              {
+                id: 'edit',
+                label: 'ویرایش سایت',
+                icon: Pencil,
+                onSelect: () => onEdit(item, groupId),
+              },
+              {
+                id: 'delete',
+                label: 'حذف سایت',
+                icon: Trash2,
+                danger: true,
+                onSelect: () => onDelete(item, groupId),
+              },
+            ]}
+          />
         </div>
       )}
     </div>

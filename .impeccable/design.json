@@ -1,0 +1,258 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-27T17:14:23.966503+00:00",
+  "title": "Design System: StartHub",
+  "extensions": {
+    "colorMeta": {
+      "aqua-splash": {
+        "role": "primary",
+        "displayName": "Aqua Splash",
+        "tonalRamp": [
+          "oklch(15% 0.0160 199.1)",
+          "oklch(27% 0.0401 199.1)",
+          "oklch(38% 0.0583 199.1)",
+          "oklch(49% 0.0729 199.1)",
+          "oklch(61% 0.0729 199.1)",
+          "oklch(72% 0.0583 199.1)",
+          "oklch(84% 0.0364 199.1)",
+          "oklch(95% 0.0117 199.1)"
+        ]
+      },
+      "aqua-splash-ink": {
+        "role": "neutral",
+        "displayName": "Aqua Splash Ink",
+        "tonalRamp": [
+          "oklch(15% 0.0062 203.2)",
+          "oklch(27% 0.0155 203.2)",
+          "oklch(38% 0.0226 203.2)",
+          "oklch(49% 0.0282 203.2)",
+          "oklch(61% 0.0282 203.2)",
+          "oklch(72% 0.0226 203.2)",
+          "oklch(84% 0.0141 203.2)",
+          "oklch(95% 0.0045 203.2)"
+        ]
+      },
+      "accent": {
+        "role": "secondary",
+        "displayName": "Accent",
+        "tonalRamp": [
+          "oklch(15% 0.0473 262.9)",
+          "oklch(27% 0.1184 262.9)",
+          "oklch(38% 0.1722 262.9)",
+          "oklch(49% 0.2152 262.9)",
+          "oklch(61% 0.2152 262.9)",
+          "oklch(72% 0.1722 262.9)",
+          "oklch(84% 0.1076 262.9)",
+          "oklch(95% 0.0344 262.9)"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Canvas",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0)",
+          "oklch(27% 0.0000 0.0)",
+          "oklch(38% 0.0000 0.0)",
+          "oklch(49% 0.0000 0.0)",
+          "oklch(61% 0.0000 0.0)",
+          "oklch(72% 0.0000 0.0)",
+          "oklch(84% 0.0000 0.0)",
+          "oklch(95% 0.0000 0.0)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "tonalRamp": [
+          "oklch(15% 0.0011 285.7)",
+          "oklch(27% 0.0028 285.7)",
+          "oklch(38% 0.0040 285.7)",
+          "oklch(49% 0.0050 285.7)",
+          "oklch(61% 0.0050 285.7)",
+          "oklch(72% 0.0040 285.7)",
+          "oklch(84% 0.0025 285.7)",
+          "oklch(95% 0.0008 285.7)"
+        ]
+      },
+      "surface-subtle": {
+        "role": "neutral",
+        "displayName": "Surface Subtle",
+        "tonalRamp": [
+          "oklch(15% 0.0018 285.5)",
+          "oklch(27% 0.0045 285.5)",
+          "oklch(38% 0.0065 285.5)",
+          "oklch(49% 0.0082 285.5)",
+          "oklch(61% 0.0082 285.5)",
+          "oklch(72% 0.0065 285.5)",
+          "oklch(84% 0.0041 285.5)",
+          "oklch(95% 0.0013 285.5)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Border",
+        "tonalRamp": [
+          "oklch(15% 0.0033 285.3)",
+          "oklch(27% 0.0082 285.3)",
+          "oklch(38% 0.0119 285.3)",
+          "oklch(49% 0.0149 285.3)",
+          "oklch(61% 0.0149 285.3)",
+          "oklch(72% 0.0119 285.3)",
+          "oklch(84% 0.0074 285.3)",
+          "oklch(95% 0.0024 285.3)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "tonalRamp": [
+          "oklch(15% 0.0000 180.0)",
+          "oklch(27% 0.0000 180.0)",
+          "oklch(38% 0.0000 180.0)",
+          "oklch(49% 0.0000 180.0)",
+          "oklch(61% 0.0000 180.0)",
+          "oklch(72% 0.0000 180.0)",
+          "oklch(84% 0.0000 180.0)",
+          "oklch(95% 0.0000 180.0)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Ink Muted",
+        "tonalRamp": [
+          "oklch(15% 0.0028 286.1)",
+          "oklch(27% 0.0071 286.1)",
+          "oklch(38% 0.0103 286.1)",
+          "oklch(49% 0.0129 286.1)",
+          "oklch(61% 0.0129 286.1)",
+          "oklch(72% 0.0103 286.1)",
+          "oklch(84% 0.0065 286.1)",
+          "oklch(95% 0.0021 286.1)"
+        ]
+      }
+    },
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "40rem"
+      },
+      {
+        "name": "md",
+        "value": "48rem"
+      },
+      {
+        "name": "lg",
+        "value": "64rem"
+      },
+      {
+        "name": "xl",
+        "value": "80rem"
+      },
+      {
+        "name": "2xl",
+        "value": "96rem"
+      }
+    ],
+    "shadows": [
+      {
+        "name": "elevated",
+        "value": "var(--shadow-elevated, 0 24px 48px -12px rgba(0,0,0,0.9))",
+        "purpose": "Dragged group"
+      }
+    ],
+    "motion": [
+      {
+        "name": "site-actions",
+        "value": "opacity 130ms ease-out",
+        "purpose": "Reveal site controls on fine pointers"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Add site",
+      "kind": "button",
+      "refersTo": "add-site",
+      "description": "Add site",
+      "html": "<button dir=\"rtl\" class=\"ds-add-site\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M5 12h14M12 5v14\"/></svg>افزودن سایت</button>",
+      "css": ".ds-add-site{font:500 14px Vazirmatn,system-ui,sans-serif;display:inline-flex;align-items:center;gap:8px;cursor:pointer;height:48px;padding:0 16px;border-radius:12px;border:1px solid color-mix(in srgb,var(--palette-aqua-splash-focus, var(--palette-aqua-splash, #85ced1)) 55%,transparent);background:var(--palette-aqua-splash, #85ced1);color:var(--palette-aqua-splash-ink, #12282a)}.ds-add-site:hover{background:var(--palette-aqua-splash-hover, color-mix(in srgb, var(--palette-aqua-splash, #85ced1) 86%, var(--palette-aqua-splash-ink, #12282a)))}.ds-add-site:focus-visible{outline:2px solid var(--palette-aqua-splash-focus, var(--palette-aqua-splash, #85ced1));outline-offset:2px}"
+    },
+    {
+      "name": "Primary",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary",
+      "html": "<button dir=\"rtl\" class=\"ds-button-primary\">ذخیره</button>",
+      "css": ".ds-button-primary{font:500 14px Vazirmatn,system-ui,sans-serif;display:inline-flex;align-items:center;gap:8px;cursor:pointer;height:36px;padding:0 16px;border-radius:12px;border:1px solid var(--palette-accent-border, rgba(59, 130, 246, 0.4));background:var(--palette-accent, #2563eb);color:white}.ds-button-primary:hover{background:var(--palette-accent-hover, #1f57d4)}.ds-button-primary:focus-visible{outline:2px solid var(--palette-accent, #2563eb);outline-offset:2px}"
+    },
+    {
+      "name": "Secondary",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Secondary",
+      "html": "<button dir=\"rtl\" class=\"ds-button-secondary\">انصراف</button>",
+      "css": ".ds-button-secondary{font:500 14px Vazirmatn,system-ui,sans-serif;display:inline-flex;align-items:center;gap:8px;cursor:pointer;height:36px;padding:0 16px;border-radius:12px;border:1px solid var(--palette-border, #23232b);background:var(--palette-surface-subtle, #111115);color:var(--palette-ink-secondary, #d4d4d8)}.ds-button-secondary:hover{background:var(--palette-surface-hover, #1a1a21)}.ds-button-secondary:focus-visible{outline:2px solid var(--palette-accent, #2563eb);outline-offset:2px}"
+    },
+    {
+      "name": "Ghost",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Ghost",
+      "html": "<button dir=\"rtl\" class=\"ds-button-ghost\">تنظیمات</button>",
+      "css": ".ds-button-ghost{font:500 14px Vazirmatn,system-ui,sans-serif;display:inline-flex;align-items:center;gap:8px;cursor:pointer;height:36px;padding:0 16px;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--palette-ink-muted, #a1a1aa)}.ds-button-ghost:hover{background:var(--palette-surface-subtle, #111115)}.ds-button-ghost:focus-visible{outline:2px solid var(--palette-accent, #2563eb);outline-offset:2px}"
+    },
+    {
+      "name": "Danger",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Danger",
+      "html": "<button dir=\"rtl\" class=\"ds-button-danger\">حذف</button>",
+      "css": ".ds-button-danger{font:500 14px Vazirmatn,system-ui,sans-serif;display:inline-flex;align-items:center;gap:8px;cursor:pointer;height:36px;padding:0 16px;border-radius:12px;border:1px solid var(--palette-danger-border, rgba(239, 68, 68, 0.36));background:var(--palette-danger-bg, rgba(127, 29, 29, 0.35));color:var(--palette-danger-ink, #fecaca)}.ds-button-danger:hover{background:var(--palette-danger-bg-hover, rgba(239, 68, 68, 0.22))}.ds-button-danger:focus-visible{outline:2px solid var(--palette-accent, #2563eb);outline-offset:2px}"
+    },
+    {
+      "name": "Global search",
+      "kind": "input",
+      "refersTo": "search",
+      "description": "Global search",
+      "html": "<input dir=\"auto\" class=\"ds-search\" aria-label=\"جستجو\" placeholder=\"جستجو در همهٔ فضاها\">",
+      "css": ".ds-search{font:16px Vazirmatn,system-ui,sans-serif;text-align:right;height:48px;padding:0 48px;border-radius:12px;border:1px solid var(--palette-border-strong, #363642);background:var(--palette-surface, #070709);color:var(--palette-ink, #fafafa)}.ds-search::placeholder{color:var(--palette-ink-muted, #a1a1aa)}.ds-search:focus-visible,.ds-search:focus{outline:2px solid var(--palette-aqua-splash-focus, var(--palette-aqua-splash, #85ced1));outline-offset:1px}"
+    },
+    {
+      "name": "Workspace tabs",
+      "kind": "nav",
+      "refersTo": "workspace",
+      "description": "Workspace tabs",
+      "html": "<nav dir=\"rtl\" class=\"ds-workspace\"><button aria-current=\"true\">شخصی</button><button>کار</button></nav>",
+      "css": ".ds-workspace button{font:500 14px Vazirmatn,system-ui,sans-serif;min-height:44px;padding:0 10px;border-radius:12px;border:1px solid transparent;color:var(--palette-ink-secondary, #d4d4d8);background:transparent}.ds-workspace button:hover{background:var(--palette-surface-hover, #1a1a21)}.ds-workspace button:focus-visible{outline:2px solid var(--palette-accent-ink-muted, #93c5fd)}.ds-workspace button[aria-current]{background:var(--palette-aqua-splash-soft, color-mix(in srgb, var(--palette-aqua-splash, #85ced1) 11%, transparent));border-color:color-mix(in srgb,var(--palette-aqua-splash-focus, var(--palette-aqua-splash, #85ced1)) 55%,transparent);color:var(--palette-ink, #fafafa)}"
+    },
+    {
+      "name": "Bookmark group",
+      "kind": "card",
+      "refersTo": "group",
+      "description": "Bookmark group",
+      "html": "<section dir=\"rtl\" class=\"ds-group\"><button aria-expanded=\"true\">مطالعه</button></section>",
+      "css": ".ds-group{background:var(--palette-surface, #070709);border:1px solid var(--palette-border, #23232b);border-radius:16px;padding:16px}.ds-group button{font:650 16px Vazirmatn,system-ui,sans-serif;min-height:40px;border:none;background:transparent;color:var(--palette-ink, #fafafa)}.ds-group button:focus-visible{outline:2px solid var(--palette-accent-ink-muted, #93c5fd)}"
+    }
+  ],
+  "narrative": {
+    "overview": "StartHub keeps the current workspace in sight while readers scan groups of saved sites. Persian names lead each row. Favicons, domains and shortcuts help distinguish similar entries.",
+    "keyCharacteristics": [
+      "Right-to-left navigation",
+      "Compact, flat groups",
+      "Visible keyboard focus"
+    ],
+    "rules": [
+      {
+        "name": "The Aqua Splash Rule",
+        "body": "Reserve Aqua Splash for the current workspace, search focus and افزودن سایت.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do isolate domains and shortcuts left to right inside the Persian layout."
+    ],
+    "donts": [
+      "Don't use Aqua Splash for group creation or grid and list controls."
+    ]
+  }
+}

@@ -23,7 +23,7 @@ interface GroupModalProps {
   editingGroup?: BookmarkGroup | null;
   workspaces?: Workspace[];
   currentWorkspaceId?: string;
-  onSubmit: (draft: GroupDraftInput, targetWorkspaceId?: string) => boolean;
+  onSubmit: (draft: GroupDraftInput, targetWorkspaceId?: string) => Promise<boolean>;
 }
 
 export const GroupModal: React.FC<GroupModalProps> = ({
@@ -40,13 +40,14 @@ export const GroupModal: React.FC<GroupModalProps> = ({
   const [accentColor, setAccentColor] = useState('#3b82f6');
   const [targetWorkspaceId, setTargetWorkspaceId] = useState(currentWorkspaceId);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const firstWorkspaceId = workspaces[0]?.id ?? '';
+  const defaultWorkspaceId = currentWorkspaceId || workspaces[0]?.id || '';
 
   useEffect(() => {
     if (!open) return;
     setError('');
-    setTargetWorkspaceId(currentWorkspaceId || firstWorkspaceId);
+    setTargetWorkspaceId(defaultWorkspaceId);
     if (editingGroup) {
       setTitle(editingGroup.title);
       setColumns(editingGroup.columns);
@@ -56,20 +57,26 @@ export const GroupModal: React.FC<GroupModalProps> = ({
       setColumns(2);
       setAccentColor('#3b82f6');
     }
-  }, [open, editingGroup, currentWorkspaceId, firstWorkspaceId]);
+  }, [open, editingGroup, defaultWorkspaceId]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const cleanTitle = title.trim();
     if (!cleanTitle) {
       setError('نام گروه الزامی است.');
       return;
     }
-    const accepted = onSubmit(
-      { title: cleanTitle.slice(0, 60), columns, accentColor },
-      targetWorkspaceId || undefined
-    );
-    if (accepted) onClose();
+    setSubmitting(true);
+    try {
+      const accepted = await onSubmit(
+        { title: cleanTitle.slice(0, 60), columns, accentColor },
+        targetWorkspaceId || undefined
+      );
+      if (accepted) onClose();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const isMovingWorkspace =
@@ -80,7 +87,9 @@ export const GroupModal: React.FC<GroupModalProps> = ({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
       title={editingGroup ? 'ویرایش گروه' : 'ایجاد گروه جدید'}
       maxWidthClass="max-w-md"
     >
@@ -101,7 +110,7 @@ export const GroupModal: React.FC<GroupModalProps> = ({
               htmlFor={workspaceSelectId}
               className="block text-xs font-medium text-ink-secondary"
             >
-              تب (فضای کاری)
+              فضای کاری
             </label>
             <select
               id={workspaceSelectId}
@@ -112,13 +121,13 @@ export const GroupModal: React.FC<GroupModalProps> = ({
               {workspaces.map((ws) => (
                 <option key={ws.id} value={ws.id}>
                   {ws.name}
-                  {ws.id === currentWorkspaceId ? ' (تب فعلی)' : ''}
+                  {ws.id === currentWorkspaceId ? ' (فضای کاری فعلی)' : ''}
                 </option>
               ))}
             </select>
             {isMovingWorkspace && (
               <p className="text-[11px] text-accent-ink-muted">
-                این دسته با تمام سایت‌هایش پس از ذخیره به تب انتخاب‌شده منتقل می‌شود.
+                این گروه با تمام سایت‌هایش پس از ذخیره به فضای کاری انتخاب‌شده منتقل می‌شود.
               </p>
             )}
           </div>
@@ -173,10 +182,10 @@ export const GroupModal: React.FC<GroupModalProps> = ({
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={submitting}>
             انصراف
           </Button>
-          <Button variant="primary" type="submit">
+          <Button variant="primary" type="submit" disabled={submitting}>
             {editingGroup
               ? isMovingWorkspace
                 ? 'ذخیره و انتقال'

@@ -22,7 +22,7 @@ beforeEach(async () => {
   adapterMock.reset.mockReset().mockResolvedValue(undefined);
   useAppSettingsStore.setState({
     settings: createDefaultAppSettings(),
-    resolvedTheme: 'amoled',
+    resolvedTheme: 'glass',
     isLoaded: false,
   });
 });

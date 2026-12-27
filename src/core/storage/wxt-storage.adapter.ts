@@ -45,25 +45,28 @@ export function createWxtStorageAdapter<T>(
   return {
     key: options.key,
 
-    async get(): Promise<T> {
+    async get({ strict = false } = {}): Promise<T> {
       try {
         const raw = await item.getValue();
         const parsed = options.schema.safeParse(raw);
         if (!parsed.success) {
           console.error(`[Storage:${options.key}] Validation failed:`, parsed.error);
           await preserveCorruptValue(options.key, raw);
+          if (strict) throw parsed.error;
           return options.fallback;
         }
         return parsed.data;
       } catch (error) {
+        if (strict) throw error;
         console.error(`[Storage:${options.key}] Read failed:`, error);
         return options.fallback;
       }
     },
 
-    async set(value: T): Promise<void> {
+    async set(value: T): Promise<T> {
       const validated = options.schema.parse(value);
       await item.setValue(validated);
+      return validated;
     },
 
     subscribe(listener: (newValue: T) => void): () => void {

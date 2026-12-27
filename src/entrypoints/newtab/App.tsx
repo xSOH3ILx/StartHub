@@ -1,19 +1,96 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Bookmark, Settings } from 'lucide-react';
 import {
   appEventBus,
-  SettingsModal,
   SlotRenderer,
+  useModulePreferencesStore,
+  useAppSettingsStore,
   type ModuleContext,
 } from '../../core';
+import { bookmarksModule } from '../../modules/bookmarks';
+import { Button } from '../../shared/ui/Button';
+import { LoadingModal } from '../../shared/ui/Modal';
 import { ToastContainer } from '../../shared/ui/Toast';
 
-export const App: React.FC = () => {
-  const [settingsOpen, setSettingsOpen] = useState(false);
+const SettingsModal = lazy(() =>
+  import('../../core/components/SettingsModal').then((module) => ({
+    default: module.SettingsModal,
+  }))
+);
 
-  const context = useMemo<ModuleContext>(
-    () => ({ eventBus: appEventBus }),
-    []
+const formatToday = () => new Intl.DateTimeFormat('fa-IR', { dateStyle: 'full' }).format(new Date());
+
+function Today() {
+  const [date, setDate] = useState(formatToday);
+
+  useEffect(() => {
+    let timer: number;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      setDate(formatToday());
+      const midnight = new Date();
+      midnight.setHours(24, 0, 0, 0);
+      timer = window.setTimeout(refresh, midnight.getTime() - Date.now());
+    };
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+
+  return <time className="text-center font-sans text-base font-semibold text-ink sm:text-lg">{date}</time>;
+}
+
+function GlassBackdrop() {
+  const [painted, setPainted] = useState(false);
+  const wallpaper = useAppSettingsStore((state) => state.settings.wallpaper);
+  const motion = useAppSettingsStore((state) => state.settings.wallpaperMotion);
+  const opacity = useAppSettingsStore((state) => state.settings.glassOpacity);
+
+  // Defer image decoding until the dashboard has had a chance to paint.
+  useEffect(() => {
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setPainted(true));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--glass-opacity', `${opacity}%`);
+    return () => { root.style.removeProperty('--glass-opacity'); };
+  }, [opacity]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () => root.toggleAttribute('data-paused', document.hidden);
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      root.removeAttribute('data-paused');
+    };
+  }, []);
+
+  if (!painted || wallpaper === 'plain') return null;
+
+  return (
+    <div aria-hidden="true" className="glass-backdrop" data-wallpaper={wallpaper} data-motion={motion}>
+      {wallpaper === 'waves' && <img src="/waves.webp" alt="" decoding="async" fetchPriority="low" />}
+    </div>
   );
+}
+
+export const App: React.FC = () => {
+  const glass = useAppSettingsStore((state) => state.resolvedTheme === 'glass' && state.isLoaded);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const bookmarksDisabled = useModulePreferencesStore(
+    (state) => state.isLoaded && !state.isEnabled(bookmarksModule)
+  );
+
+  const context = useMemo<ModuleContext>(() => ({ eventBus: appEventBus }), []);
 
   useEffect(() => {
     return appEventBus.on('settings:open-requested', () => {
@@ -22,25 +99,46 @@ export const App: React.FC = () => {
   }, []);
 
   return (
-    <div className="relative min-h-screen bg-canvas text-ink">
-      {/* نور محیطی ملایم منطبق با تم فعال (روشن، تاریک یا آمولد) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 h-72"
-        style={{
-          background:
-            'radial-gradient(ellipse at top, var(--ambient-glow), transparent 70%)',
-        }}
-      />
-
-      <main className="relative mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-7 sm:px-6 lg:px-8">
+    <div className="relative min-h-screen bg-canvas font-sans text-ink">
+      {glass && <GlassBackdrop />}
+      <main className="relative flex min-h-dvh w-full flex-col gap-5 px-3 pb-8 sm:px-4 lg:gap-6 lg:px-6">
+        <header className="grid min-h-17 grid-cols-[1fr_auto_1fr] items-center gap-1 border-b border-border lg:min-h-20">
+          <h1 className="flex min-w-0 items-center gap-2.5 text-xl font-bold tracking-tight">
+            <img src="/icon/128.png" width="36" height="36" alt="" />
+            <bdi className="max-sm:sr-only">StartHub</bdi>
+          </h1>
+          <Today />
+          <Button
+            variant="ghost"
+            className="min-h-11 justify-self-end max-sm:w-11 max-sm:justify-center max-sm:px-0"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="تنظیمات عمومی"
+          >
+            <Settings aria-hidden="true" className="size-4" />
+            <span className="max-sm:sr-only">تنظیمات</span>
+          </Button>
+        </header>
         {/* اسلات هدر (اعلان آپدیت و ویجت‌های بالای صفحه) */}
-        <SlotRenderer slot="header" context={context} className="space-y-4" />
+        <SlotRenderer slot="header" context={context} className="space-y-4 empty:hidden" />
 
         {/* بدنه اصلی + سایدبار اختیاری فاز ۲ */}
         <div className="flex flex-col gap-6 lg:flex-row">
           <div className="min-w-0 flex-1">
             <SlotRenderer slot="main" context={context} className="space-y-6" />
+            {bookmarksDisabled && (
+              <section className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-border px-6 py-14 text-center">
+                <Bookmark aria-hidden="true" className="size-6 text-accent-ink-muted" />
+                <h2 className="text-sm font-semibold">بوکمارک‌ها غیرفعال‌اند</h2>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    useModulePreferencesStore.getState().setEnabled(bookmarksModule.id, true);
+                  }}
+                >
+                  فعال‌کردن بوکمارک‌ها
+                </Button>
+              </section>
+            )}
           </div>
           <SlotRenderer
             slot="sidebar"
@@ -53,10 +151,13 @@ export const App: React.FC = () => {
         <SlotRenderer slot="dock" context={context} className="pt-2" />
       </main>
 
-      <SettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-      />
+      {settingsOpen && (
+        <Suspense
+          fallback={<LoadingModal title="تنظیمات عمومی" onClose={() => setSettingsOpen(false)} />}
+        >
+          <SettingsModal open onClose={() => setSettingsOpen(false)} />
+        </Suspense>
+      )}
 
       <ToastContainer />
     </div>

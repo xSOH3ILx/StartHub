@@ -1,12 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import {
-  DatabaseBackup,
-  FolderPlus,
-  Plus,
-  Search,
-  Settings,
-  X,
-} from 'lucide-react';
+import { FolderPlus, Plus, Search, X } from 'lucide-react';
 import type { EventBus } from '../../../core/contracts/events';
 import { Button } from '../../../shared/ui/Button';
 
@@ -18,8 +11,6 @@ interface CommandBarProps {
   onNavigateResults: (direction: 'up' | 'down') => void;
   onAddSite: () => void;
   onAddGroup: () => void;
-  onOpenBackup: () => void;
-  onOpenSettings: () => void;
   resultsCount?: number;
   activeResultId?: string;
   eventBus: EventBus;
@@ -33,8 +24,6 @@ export const CommandBar: React.FC<CommandBarProps> = ({
   onNavigateResults,
   onAddSite,
   onAddGroup,
-  onOpenBackup,
-  onOpenSettings,
   resultsCount = 0,
   activeResultId,
   eventBus,
@@ -97,23 +86,23 @@ export const CommandBar: React.FC<CommandBarProps> = ({
   }, [eventBus]);
 
   return (
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <header className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
       {/* Search Input */}
-      <div className="relative flex-1 max-w-xl">
-        <Search className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
+      <div className="relative min-w-0 flex-1">
         <input
           ref={inputRef}
           type="text"
           dir="auto"
           role="combobox"
-          aria-expanded={Boolean(query.trim()) && resultsCount > 0}
-          aria-controls={query.trim() ? 'search-results' : undefined}
+          aria-expanded={resultsCount > 0}
+          aria-controls={resultsCount > 0 ? 'search-results' : undefined}
           aria-autocomplete="list"
           aria-activedescendant={activeResultId}
           aria-label="جستجوی سایت‌ها"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
             if (e.key === 'ArrowDown' && query.trim()) {
               e.preventDefault();
               onNavigateResults('down');
@@ -128,17 +117,23 @@ export const CommandBar: React.FC<CommandBarProps> = ({
               inputRef.current?.blur();
             }
           }}
-          placeholder="جستجوی سریع سایت، تگ یا میانبر (مثلاً gh)..."
-          className="h-10 w-full rounded-xl border border-border bg-surface pr-10 pl-16 text-sm text-ink placeholder:text-ink-faint transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
-          style={{ boxShadow: 'var(--shadow-card)' }}
+          placeholder="جستجو در همهٔ فضاها"
+          className="glass-panel peer h-12 w-full rounded-xl border border-border-strong bg-surface px-12 text-right text-base text-ink placeholder:text-ink-muted focus:outline-2 focus:outline-offset-1 focus:outline-aqua-splash-focus"
+        />
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute start-4 top-1/2 size-5 -translate-y-1/2 text-ink-muted transition-colors peer-focus:text-aqua-splash-focus motion-reduce:transition-none"
         />
 
-        <div className="absolute left-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
+        <div className="absolute end-1.5 top-1/2 flex w-10 -translate-y-1/2 items-center justify-center">
           {query ? (
             <button
               type="button"
-              onClick={() => onQueryChange('')}
-              className="rounded-md p-1 text-ink-muted hover:bg-surface-subtle hover:text-ink cursor-pointer"
+              onClick={() => {
+                onQueryChange('');
+                inputRef.current?.focus();
+              }}
+              className="inline-flex size-10 cursor-pointer items-center justify-center rounded-lg text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent-ink-muted"
               aria-label="پاک کردن جستجو"
             >
               <X className="h-3.5 w-3.5" />
@@ -146,7 +141,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
           ) : (
             <kbd
               dir="ltr"
-              className="hidden sm:inline-flex items-center rounded-md border border-border bg-surface-subtle px-1.5 py-0.5 text-[10px] font-mono text-ink-muted"
+              className="inline-flex items-center rounded-md border border-border bg-surface-subtle px-1.5 py-0.5 text-sm font-mono text-ink-muted"
             >
               /
             </kbd>
@@ -154,37 +149,21 @@ export const CommandBar: React.FC<CommandBarProps> = ({
         </div>
       </div>
 
-      {/* Primary Action Buttons */}
-      <div className="flex flex-wrap items-center gap-2 shrink-0">
-        <Button variant="primary" size="sm" onClick={onAddSite}>
-          <Plus className="h-3.5 w-3.5" />
-          سایت جدید
-        </Button>
-
-        <Button variant="secondary" size="sm" onClick={onAddGroup}>
-          <FolderPlus className="h-3.5 w-3.5" />
-          گروه جدید
-        </Button>
-
+      <div className="flex shrink-0 items-center gap-2">
         <Button
-          variant="secondary"
-          size="sm"
-          onClick={onOpenBackup}
-          title="بکاپ JSON، ایمپورت از مرورگر و بررسی آپدیت"
+          variant="primary"
+          className="flex-1 justify-center whitespace-nowrap sm:flex-none min-h-12 border-aqua-splash-focus/55 bg-aqua-splash text-aqua-splash-ink shadow-none transition-colors hover:bg-aqua-splash-hover focus-visible:ring-aqua-splash-focus focus-visible:ring-offset-2 focus-visible:ring-offset-canvas motion-reduce:transition-none"
+          onClick={onAddSite}
         >
-          <DatabaseBackup className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">بکاپ / ایمپورت</span>
+          <Plus aria-hidden="true" className="size-4" />
+          افزودن سایت
         </Button>
-
         <Button
-          variant="secondary"
-          size="sm"
-          onClick={onOpenSettings}
-          title="تنظیمات عمومی برنامه"
-          aria-label="تنظیمات عمومی"
+          className="glass-panel min-h-12 flex-1 justify-center whitespace-nowrap bg-surface sm:flex-none"
+          onClick={onAddGroup}
         >
-          <Settings className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">تنظیمات</span>
+          <FolderPlus aria-hidden="true" className="size-4" />
+          افزودن گروه
         </Button>
       </div>
     </header>

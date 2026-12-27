@@ -1,9 +1,9 @@
 @import "tailwindcss";
-@import "vazirmatn/Vazirmatn-font-face.css";
+@import "vazirmatn/Vazirmatn-Variable-font-face.css";
 
 /*
  * توکن‌های معنایی تم (Semantic Design Tokens)
- * سه پالت مستقل با کنتراست تاییدشده (WCAG AA+) برای متن‌ها و سطوح:
+ * پالت‌های پوسته و سطوح رابط کاربری:
  * - light: روز روشن و خوانا با تفکیک واضح بین بوم و کارت‌ها
  * - dark: تیره استاندارد با عمق لایه‌ای
  * - amoled: مشکی خالص #000000 برای نمایشگرهای OLED
@@ -27,11 +27,18 @@
   --palette-ink-faint: #8e8e98;
 
   --palette-accent: #2563eb;
-  --palette-accent-hover: #3b82f6;
+  --palette-accent-hover: #1f57d4;
   --palette-accent-soft: rgba(59, 130, 246, 0.14);
   --palette-accent-border: rgba(59, 130, 246, 0.4);
   --palette-accent-ink: #dbeafe;
   --palette-accent-ink-muted: #93c5fd;
+
+  /* Screen approximation of PANTONE 14-4812, reserved for the tab, search and add-site action. */
+  --palette-aqua-splash: #85ced1;
+  --palette-aqua-splash-ink: #12282a;
+  --palette-aqua-splash-hover: color-mix(in srgb, var(--palette-aqua-splash) 86%, var(--palette-aqua-splash-ink));
+  --palette-aqua-splash-focus: var(--palette-aqua-splash);
+  --palette-aqua-splash-soft: color-mix(in srgb, var(--palette-aqua-splash) 11%, transparent);
 
   --palette-danger-bg: rgba(127, 29, 29, 0.35);
   --palette-danger-bg-hover: rgba(239, 68, 68, 0.22);
@@ -74,7 +81,7 @@
   --palette-ink-faint: #8492a6;
 
   --palette-accent: #2563eb;
-  --palette-accent-hover: #3b82f6;
+  --palette-accent-hover: #1f57d4;
   --palette-accent-soft: rgba(59, 130, 246, 0.15);
   --palette-accent-border: rgba(59, 130, 246, 0.4);
   --palette-accent-ink: #dbeafe;
@@ -127,6 +134,8 @@
   --palette-accent-ink: #1e40af;
   --palette-accent-ink-muted: #2563eb;
 
+  --palette-aqua-splash-focus: color-mix(in srgb, var(--palette-aqua-splash) 42%, var(--palette-aqua-splash-ink));
+
   --palette-danger-bg: #fef2f2;
   --palette-danger-bg-hover: #fee2e2;
   --palette-danger-border: #fca5a5;
@@ -153,6 +162,8 @@
 @theme inline {
   --font-sans: "Vazirmatn", system-ui, -apple-system, sans-serif;
 
+  --font-mono: var(--font-sans);
+
   --color-canvas: var(--palette-canvas);
   --color-surface: var(--palette-surface);
   --color-surface-subtle: var(--palette-surface-subtle);
@@ -175,6 +186,12 @@
   --color-accent-ink: var(--palette-accent-ink);
   --color-accent-ink-muted: var(--palette-accent-ink-muted);
 
+  --color-aqua-splash: var(--palette-aqua-splash);
+  --color-aqua-splash-ink: var(--palette-aqua-splash-ink);
+  --color-aqua-splash-hover: var(--palette-aqua-splash-hover);
+  --color-aqua-splash-focus: var(--palette-aqua-splash-focus);
+  --color-aqua-splash-soft: var(--palette-aqua-splash-soft);
+
   --color-danger-bg: var(--palette-danger-bg);
   --color-danger-bg-hover: var(--palette-danger-bg-hover);
   --color-danger-border: var(--palette-danger-border);
@@ -195,7 +212,7 @@
 @layer base {
   html,
   body {
-    font-family: var(--font-sans);
+    @apply font-sans;
     background-color: var(--palette-canvas);
     color: var(--palette-ink);
     min-height: 100vh;
@@ -219,4 +236,147 @@
   ::-webkit-scrollbar-thumb:hover {
     background: var(--scrollbar-thumb-hover);
   }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-actions {
+    transition: opacity 130ms ease-out;
+  }
+  :where(:not(.show-actions)) > .group:not(:hover, :focus-within) > .site-actions {
+    position: absolute;
+    inset-inline-end: 0;
+    pointer-events: none;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0s;
+    animation-duration: 0s;
+    scroll-behavior: auto;
+  }
+}
+
+@container (min-width: 32rem) {
+  .show-actions .site-info {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 1rem;
+  }
+}
+
+[data-theme="glass"] {
+  --palette-canvas: #06112b;
+  --palette-surface: #11254a;
+  --palette-surface-subtle: #1a3055;
+  --palette-surface-hover: #28466f;
+  --palette-surface-elevated: #0e1e3c;
+  --palette-backdrop: rgb(2 7 22 / 65%);
+  --palette-border: rgb(153 198 255 / 28%);
+  --palette-border-strong: rgb(184 217 255 / 46%);
+  --palette-ink: #ffffff;
+  --palette-ink-secondary: #e5f1ff;
+  --palette-ink-muted: #ccdef8;
+  --palette-ink-faint: #abc6ec;
+  --palette-aqua-splash: #60eef1;
+  --palette-aqua-splash-ink: #03252e;
+  --palette-aqua-splash-focus: #7cfbff;
+  --palette-aqua-splash-hover: #8af6fa;
+  --palette-aqua-splash-soft: rgb(33 121 132 / 32%);
+  --scrollbar-thumb: #3a5480;
+  --scrollbar-thumb-hover: #5777a3;
+}
+
+.glass-backdrop {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.glass-backdrop img,
+.glass-backdrop[data-wallpaper="dusk"]::before {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.glass-backdrop[data-wallpaper="dusk"]::before {
+  content: "";
+  background:
+    radial-gradient(ellipse at 75% 100%, #843cab, transparent 56%),
+    radial-gradient(ellipse at 15% 92%, #006b93, transparent 58%),
+    #0c1434;
+}
+
+/* Keep the bitmap still. Only a narrow highlight follows the wave crest. */
+@media (prefers-reduced-motion: no-preference) {
+  .glass-backdrop:not([data-motion="off"])::after {
+    content: "";
+    position: absolute;
+    top: 74%;
+    left: 3%;
+    width: 18%;
+    height: 12%;
+    opacity: 0;
+    background: radial-gradient(ellipse, rgb(208 255 255 / 54%), rgb(26 249 255 / 22%) 33%, transparent 70%);
+    animation: wave-drift 16s steps(16, end) 1s;
+  }
+
+  .glass-backdrop[data-motion="loop"]::after {
+    animation-iteration-count: infinite;
+    animation-direction: alternate;
+  }
+
+  [data-paused] .glass-backdrop[data-motion]::after {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes wave-drift {
+  0% { transform: translate(-10vw, -2vh); }
+  16% { transform: translate(5vw, -8vh); opacity: 0.8; }
+  32% { transform: translate(19vw, -1vh); }
+  42% { transform: translate(26vw, 1vh); opacity: 0.95; }
+  54% { transform: translate(36vw, -3vh); }
+  68% { transform: translate(48vw, -10vh); opacity: 0.8; }
+  86% { transform: translate(64vw, -13vh); opacity: 0; }
+  100% { transform: translate(76vw, -16vh); }
+}
+
+[data-theme="glass"] .glass-panel:not(.bg-accent-soft, .bg-surface-elevated) {
+  background:
+    linear-gradient(160deg, rgb(145 189 255 / 14%), transparent 48%, rgb(91 135 225 / 10%)),
+    rgb(13 32 68 / var(--glass-opacity, 76%));
+  border-color: rgb(165 207 255 / 40%);
+  box-shadow: inset 0 1px 1px rgb(207 236 255 / 15%), 0 8px 22px rgb(0 6 26 / 19%);
+}
+
+[data-theme="glass"] button.glass-panel:hover {
+  background-color: #28466f;
+}
+
+[data-theme="glass"] nav[aria-label="فضاهای کاری"] {
+  text-shadow: 0 1px 4px #04122e;
+}
+
+@media (max-width: 63.99rem) {
+  .glass-backdrop img {
+    object-fit: cover;
+    opacity: 0.62;
+  }
+}
+
+@media (min-width: 64rem) {
+  [data-theme="glass"] nav[aria-label="فضاهای کاری"] {
+    background: radial-gradient(ellipse at center, rgb(6 17 43 / 70%), transparent 74%);
+  }
+}
+
+[data-theme="glass"] .site-icon {
+  width: 3rem;
+  height: 3rem;
+  box-shadow: 0 2px 6px rgb(1 8 26 / 20%);
 }

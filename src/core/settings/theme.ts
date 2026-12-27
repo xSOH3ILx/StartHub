@@ -21,13 +21,13 @@ export function resolveTheme(pref: ThemeMode): ResolvedTheme {
 export function readCachedThemePref(): ThemeMode {
   try {
     const raw = localStorage.getItem(THEME_CACHE_KEY);
-    if (raw === 'system' || raw === 'light' || raw === 'dark' || raw === 'amoled') {
+    if (raw === 'system' || raw === 'light' || raw === 'dark' || raw === 'amoled' || raw === 'glass') {
       return raw;
     }
   } catch {
     // ignore storage restriction
   }
-  return 'amoled';
+  return 'glass';
 }
 
 export function applyThemeToDom(pref: ThemeMode): ResolvedTheme {

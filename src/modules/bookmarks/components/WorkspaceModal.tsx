@@ -50,7 +50,7 @@ interface WorkspaceModalProps {
   editingWorkspace?: Workspace | null;
   currentIndex?: number;
   totalWorkspaces?: number;
-  onSubmit: (draft: WorkspaceDraftInput, targetIndex?: number) => boolean;
+  onSubmit: (draft: WorkspaceDraftInput, targetIndex?: number) => Promise<boolean>;
 }
 
 export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
@@ -71,6 +71,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
     useState<WorkspaceDomainVisibility>('inherit');
   const [positionIdx, setPositionIdx] = useState(0);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -96,42 +97,50 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
     }
   }, [open, editingWorkspace, currentIndex]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const cleanName = name.trim();
     if (!cleanName) {
-      setError('نام تب (فضای کاری) الزامی است.');
+      setError('نام فضای کاری الزامی است.');
       return;
     }
 
-    const accepted = onSubmit(
-      {
-        name: cleanName.slice(0, 40),
-        description: description.trim().slice(0, 120) || undefined,
-        icon,
-        accentColor,
-        columns,
-        density,
-        domainSubtitle,
-      },
-      editingWorkspace ? positionIdx : undefined
-    );
+    setSubmitting(true);
+    try {
+      const accepted = await onSubmit(
+        {
+          name: cleanName.slice(0, 40),
+          description: description.trim().slice(0, 120) || undefined,
+          icon,
+          accentColor,
+          columns,
+          density,
+          domainSubtitle,
+        },
+        editingWorkspace ? positionIdx : undefined
+      );
 
-    if (accepted) onClose();
+      if (accepted) onClose();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <Modal
       open={open}
-      onClose={onClose}
-      title={editingWorkspace ? 'تنظیمات و ویرایش تب' : 'ایجاد تب (فضای کاری) جدید'}
-      description="ظاهر، چیدمان دسته‌ها و رفتار نمایش این تب را شخصی‌سازی کنید."
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
+      title={editingWorkspace ? 'تنظیمات و ویرایش فضای کاری' : 'ایجاد فضای کاری جدید'}
+      description="ظاهر، چیدمان گروه‌ها و رفتار نمایش این فضای کاری را شخصی‌سازی کنید."
       maxWidthClass="max-w-lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Input
-            label="نام تب"
+            label="نام فضای کاری"
             placeholder="مثلاً پروژه‌ها یا ترید"
             maxLength={40}
             value={name}
@@ -142,18 +151,18 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
 
           <Input
             label="توضیح کوتاه (اختیاری)"
-            placeholder="نمایش زیر نوار تب‌ها"
+            placeholder="نمایش زیر نام فضای کاری"
             maxLength={120}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
         </div>
 
-        {/* ترتیب در نوار تب‌ها */}
+        {/* ترتیب در فهرست فضاهای کاری */}
         {editingWorkspace && totalWorkspaces > 1 && (
           <div className="space-y-1.5">
             <span className="block text-xs font-medium text-ink-secondary">
-              ترتیب در نوار تب‌ها
+              ترتیب در فهرست فضاهای کاری
             </span>
             <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-subtle/60 px-3 py-2">
               <Button
@@ -185,10 +194,10 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
           </div>
         )}
 
-        {/* چیدمان ستون دسته‌ها */}
+        {/* چیدمان ستون گروه‌ها */}
         <div className="space-y-1.5">
           <span className="block text-xs font-medium text-ink-secondary">
-            چیدمان ستون دسته‌ها در صفحه
+            چیدمان ستون گروه‌ها در صفحه
           </span>
           <div className="grid grid-cols-3 gap-2">
             {COLUMN_OPTIONS.map((opt) => (
@@ -210,7 +219,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
           </div>
         </div>
 
-        {/* تنظیمات نمایش اختصاصی تب */}
+        {/* تنظیمات نمایش اختصاصی فضای کاری */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <span className="block text-xs font-medium text-ink-secondary">
@@ -259,10 +268,10 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
           </div>
         </div>
 
-        {/* رنگ نشانگر تب */}
+        {/* رنگ نشانگر فضای کاری */}
         <div className="space-y-1.5">
           <span className="block text-xs font-medium text-ink-secondary">
-            رنگ نشانگر تب
+            رنگ نشانگر فضای کاری
           </span>
           <div className="flex flex-wrap items-center gap-2.5">
             <button
@@ -295,7 +304,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
           </div>
         </div>
 
-        {/* آیکون تب */}
+        {/* آیکون فضای کاری */}
         <div className="space-y-1.5">
           <span className="block text-xs font-medium text-ink-secondary">
             آیکون
@@ -324,11 +333,11 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={submitting}>
             انصراف
           </Button>
-          <Button variant="primary" type="submit">
-            {editingWorkspace ? 'ذخیره تنظیمات' : 'ایجاد تب جدید'}
+          <Button variant="primary" type="submit" disabled={submitting}>
+            {editingWorkspace ? 'ذخیره تنظیمات' : 'ایجاد فضای کاری جدید'}
           </Button>
         </div>
       </form>

@@ -26,7 +26,7 @@ interface SiteModalProps {
   groups: BookmarkGroup[];
   initialGroupId: string;
   editingItem?: BookmarkItem | null;
-  onSubmit: (targetGroupId: string, draft: SiteDraftInput) => boolean;
+  onSubmit: (targetGroupId: string, draft: SiteDraftInput) => Promise<boolean>;
 }
 
 export const SiteModal: React.FC<SiteModalProps> = ({
@@ -38,9 +38,7 @@ export const SiteModal: React.FC<SiteModalProps> = ({
   onSubmit,
 }) => {
   const groupSelectId = useId();
-  const linkOpenBehavior = useAppSettingsStore(
-    (s) => s.settings.linkOpenBehavior
-  );
+  const linkOpenBehavior = useAppSettingsStore((s) => s.settings.linkOpenBehavior);
 
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
@@ -55,13 +53,14 @@ export const SiteModal: React.FC<SiteModalProps> = ({
   const [lucideName, setLucideName] = useState('Globe');
   const [monogramColor, setMonogramColor] = useState('#2563eb');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const firstGroupId = groups[0]?.id ?? '';
+  const defaultGroupId = initialGroupId || groups[0]?.id || '';
 
   useEffect(() => {
     if (!open) return;
     setError('');
-    setGroupId(initialGroupId || firstGroupId);
+    setGroupId(defaultGroupId);
 
     if (editingItem) {
       setTitle(editingItem.title);
@@ -72,9 +71,7 @@ export const SiteModal: React.FC<SiteModalProps> = ({
       setOpenInNewTab(editingItem.openInNewTab);
       setIconType(editingItem.icon.type);
       setIconUrl(editingItem.icon.type === 'url' ? editingItem.icon.src : '');
-      setLucideName(
-        editingItem.icon.type === 'lucide' ? editingItem.icon.name : 'Globe'
-      );
+      setLucideName(editingItem.icon.type === 'lucide' ? editingItem.icon.name : 'Globe');
       setMonogramColor(
         editingItem.icon.type === 'monogram' && editingItem.icon.bgColor
           ? editingItem.icon.bgColor
@@ -92,10 +89,11 @@ export const SiteModal: React.FC<SiteModalProps> = ({
       setLucideName('Globe');
       setMonogramColor('#2563eb');
     }
-  }, [open, editingItem, initialGroupId, firstGroupId]);
+  }, [open, editingItem, defaultGroupId]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const cleanTitle = title.trim();
     const normalized = normalizeUrl(url);
 
@@ -136,23 +134,30 @@ export const SiteModal: React.FC<SiteModalProps> = ({
       .filter(Boolean)
       .slice(0, 20);
 
-    const accepted = onSubmit(groupId, {
-      title: cleanTitle,
-      url: normalized,
-      description: description.trim().slice(0, 160) || undefined,
-      icon,
-      tags,
-      shortcut: shortcut.trim().slice(0, 10) || undefined,
-      openInNewTab,
-    });
+    setSubmitting(true);
+    try {
+      const accepted = await onSubmit(groupId, {
+        title: cleanTitle,
+        url: normalized,
+        description: description.trim().slice(0, 160) || undefined,
+        icon,
+        tags,
+        shortcut: shortcut.trim().slice(0, 10) || undefined,
+        openInNewTab,
+      });
 
-    if (accepted) onClose();
+      if (accepted) onClose();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
       title={editingItem ? 'ویرایش سایت' : 'افزودن سایت جدید'}
       description="سایت در فضای کاری فعلی ذخیره و بلافاصله در دسترس قرار می‌گیرد."
     >
@@ -168,10 +173,7 @@ export const SiteModal: React.FC<SiteModalProps> = ({
           />
 
           <div className="space-y-1.5">
-            <label
-              htmlFor={groupSelectId}
-              className="block text-xs font-medium text-ink-secondary"
-            >
+            <label htmlFor={groupSelectId} className="block text-xs font-medium text-ink-secondary">
               گروه
             </label>
             <select
@@ -224,9 +226,7 @@ export const SiteModal: React.FC<SiteModalProps> = ({
 
         {/* Icon Mode Selector */}
         <div className="space-y-2 rounded-xl border border-border bg-surface-subtle/60 p-3">
-          <span className="block text-xs font-medium text-ink-secondary">
-            حالت آیکون
-          </span>
+          <span className="block text-xs font-medium text-ink-secondary">حالت آیکون</span>
           <div className="grid grid-cols-4 gap-1.5">
             {(
               [
@@ -253,12 +253,19 @@ export const SiteModal: React.FC<SiteModalProps> = ({
           </div>
 
           {iconType === 'url' && (
-            <Input
-              dir="ltr"
-              placeholder="https://example.com/icon.png"
-              value={iconUrl}
-              onChange={(e) => setIconUrl(e.target.value)}
-            />
+            <>
+              <Input
+                aria-label="نشانی تصویر آیکون"
+                dir="ltr"
+                placeholder="https://example.com/icon.png"
+                value={iconUrl}
+                onChange={(e) => setIconUrl(e.target.value)}
+              />
+              <p className="text-xs leading-6 text-ink-muted">
+                مرورگر تصویر را از این نشانی دریافت می‌کند. برای استفادهٔ آفلاین، آیکون خطی یا حروف
+                اول را انتخاب کنید.
+              </p>
+            </>
           )}
 
           {iconType === 'lucide' && (
@@ -318,10 +325,8 @@ export const SiteModal: React.FC<SiteModalProps> = ({
           {linkOpenBehavior !== 'site-default' && (
             <p className="text-[11px] text-ink-muted pr-6">
               توجه: تنظیم عمومی برنامه الان روی «
-              {linkOpenBehavior === 'always-new-tab'
-                ? 'همیشه در تب جدید'
-                : 'همیشه در همین تب'}
-              » است و اولویت دارد.
+              {linkOpenBehavior === 'always-new-tab' ? 'همیشه در تب جدید' : 'همیشه در همین تب'}» است
+              و اولویت دارد.
             </p>
           )}
         </div>
@@ -333,10 +338,10 @@ export const SiteModal: React.FC<SiteModalProps> = ({
         )}
 
         <div className="flex items-center justify-end gap-2 pt-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={submitting}>
             انصراف
           </Button>
-          <Button variant="primary" type="submit">
+          <Button variant="primary" type="submit" disabled={submitting}>
             {editingItem ? 'ذخیره تغییرات' : 'افزودن سایت'}
           </Button>
         </div>

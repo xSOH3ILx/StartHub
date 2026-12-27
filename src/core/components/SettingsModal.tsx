@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Sparkles,
   Sun,
+  Waves,
 } from 'lucide-react';
 import { Button } from '../../shared/ui/Button';
 import { Input } from '../../shared/ui/Input';
@@ -44,8 +45,14 @@ const THEME_OPTIONS: Array<{
   Icon: typeof Sun;
 }> = [
   {
+    id: 'glass',
+    label: 'شیشه‌ای',
+    hint: 'موج‌های رنگی',
+    Icon: Waves,
+  },
+  {
     id: 'system',
-    label: 'خودکار (سیستم)',
+    label: 'خودکار',
     hint: 'هماهنگ با سیستم‌عامل',
     Icon: Monitor,
   },
@@ -92,6 +99,9 @@ const LINK_BEHAVIOR_OPTIONS: Array<{
 ];
 
 function ThemePreviewSwatch({ mode }: { mode: ThemeMode }) {
+  if (mode === 'glass') {
+    return <div className="h-10 w-full rounded-lg border border-border bg-[#0b1c42] bg-cover bg-center" style={{ backgroundImage: 'url(/waves.webp)' }} />;
+  }
   if (mode === 'system') {
     return (
       <div className="relative h-10 w-full overflow-hidden rounded-lg border border-border flex">
@@ -274,7 +284,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {THEME_OPTIONS.map(({ id, label, hint, Icon }) => {
               const selected = settings.theme === id;
               return (
@@ -284,7 +294,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClick={() => updateSettings({ theme: id })}
                   aria-pressed={selected}
                   className={cn(
-                    'flex flex-col gap-2 rounded-xl border p-2.5 text-right transition cursor-pointer',
+                    'flex min-w-0 flex-col gap-2 rounded-xl border p-2 text-right transition cursor-pointer',
                     selected
                       ? 'border-accent-border bg-accent-soft ring-1 ring-accent-border'
                       : 'border-border bg-surface-subtle/50 hover:border-border-strong hover:bg-surface-subtle'
@@ -319,6 +329,63 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               );
             })}
           </div>
+          {settings.theme === 'glass' && (
+            <div className="space-y-3 rounded-xl border border-border p-3 text-xs">
+              <fieldset className="flex gap-2">
+                <legend className="mb-2 font-semibold">پس‌زمینه</legend>
+                {([['waves', 'موج‌ها'], ['dusk', 'شفق'], ['plain', 'ساده']] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={settings.wallpaper === id}
+                    className="min-h-10 flex-1 cursor-pointer rounded-lg border border-border hover:bg-surface-hover aria-pressed:border-accent-ink-muted aria-pressed:bg-accent-soft"
+                    onClick={() => updateSettings({ wallpaper: id })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </fieldset>
+              <label className="flex flex-wrap items-center gap-3">
+                شفافیت کارت‌ها
+                <input
+                  dir="ltr"
+                  type="range"
+                  className="min-w-20 flex-1 accent-accent-ink-muted"
+                  min={5}
+                  max={35}
+                  step={1}
+                  value={100 - settings.glassOpacity}
+                  onChange={(event) => updateSettings({ glassOpacity: 100 - event.currentTarget.valueAsNumber })}
+                />
+                <span className="tabular-nums">{(100 - settings.glassOpacity).toLocaleString('fa-IR')}٪</span>
+              </label>
+              {settings.wallpaper !== 'plain' && (
+                <fieldset>
+                  <legend className="mb-2 font-semibold">حرکت نور روی پس‌زمینه</legend>
+                  <div className="flex gap-2">
+                    {([['off', 'خاموش'], ['once', 'یک‌بار'], ['loop', 'پیوسته']] as const).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={settings.wallpaperMotion === id}
+                        className="min-h-10 flex-1 cursor-pointer rounded-lg border border-border hover:bg-surface-hover aria-pressed:border-accent-ink-muted aria-pressed:bg-accent-soft"
+                        onClick={() => updateSettings({ wallpaperMotion: id })}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs leading-5 text-ink-muted">
+                    {window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                      ? 'کاهش حرکت در سیستم فعال است و پس‌زمینه ثابت می‌ماند.'
+                      : settings.wallpaperMotion === 'loop'
+                        ? 'حرکت پیوسته مصرف پردازنده را افزایش می‌دهد. در تب پنهان، حرکت متوقف می‌شود.'
+                        : 'در حالت یک‌بار، نور پس از باز شدن تب یک بار از روی تصویر می‌گذرد.'}
+                  </p>
+                </fieldset>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Link Opening Behavior */}
